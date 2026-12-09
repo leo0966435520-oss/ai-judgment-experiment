@@ -1,0 +1,1 @@
+window.APP_CONFIG = { API_URL: '', LOCAL_ADMIN_PASSWORD: '' };
