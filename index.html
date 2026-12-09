@@ -1,0 +1,3745 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>權威的假象 — AI 資訊判斷實驗與後台管理平台</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <!-- 後端設定：部署 Google Apps Script 後，把網址填進 config.js -->
+  <script src="config.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-font-smoothing: antialiased;
+    }
+    .fade-in {
+      animation: fadeIn 0.22s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .ai-bubble {
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+      border: 1px solid #e2e8f0;
+    }
+    .citation-box {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      background-color: #f1f5f9;
+      border-left: 3px solid #64748b;
+    }
+    .scale-btn {
+      transition: all 0.15s ease;
+    }
+    .scale-btn.selected {
+      background-color: #1d4ed8;
+      color: #ffffff;
+      border-color: #1d4ed8;
+      box-shadow: 0 2px 6px rgba(29, 78, 216, 0.25);
+    }
+    .judgment-btn {
+      transition: all 0.15s ease;
+    }
+    .judgment-btn.selected-yes {
+      background-color: #059669;
+      color: #ffffff;
+      border-color: #059669;
+      box-shadow: 0 2px 8px rgba(5, 150, 105, 0.25);
+    }
+    .judgment-btn.selected-no {
+      background-color: #dc2626;
+      color: #ffffff;
+      border-color: #dc2626;
+      box-shadow: 0 2px 8px rgba(220, 38, 38, 0.25);
+    }
+    /* Tailwind 3.4 沒有 shadow-xs / backdrop-blur-xs（v4 才有），補上避免樣式失效 */
+    .shadow-xs { box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.05); }
+    .backdrop-blur-xs { backdrop-filter: blur(2px); }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #ffffff; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Header Bar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
+    <div id="header-inner" class="max-w-3xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2 transition-all">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
+          AI
+        </div>
+        <div class="truncate">
+          <div class="text-sm font-semibold text-slate-900 truncate">AI 資訊判斷與決策實驗</div>
+          <div id="header-stage-label" class="text-xs text-slate-500 truncate">施測準備</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <span id="header-pid-badge" class="hidden text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200"></span>
+        <button id="btn-toggle-demo" type="button" title="開啟或關閉快速略過與展示工具列"
+          class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 transition-colors">
+          ⚡ 展示控制
+        </button>
+        <button id="btn-toggle-admin" type="button"
+          class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-900 text-white hover:bg-slate-800 transition-colors">
+          ⚙ 研究後台
+        </button>
+        <button id="btn-quit-header" type="button" class="hidden text-xs font-medium text-slate-500 hover:text-red-600 px-2 py-1 rounded transition-colors">
+          退出實驗
+        </button>
+      </div>
+    </div>
+    <!-- Progress Bar -->
+    <div class="w-full h-1 bg-slate-100">
+      <div id="global-progress-bar" class="h-1 bg-blue-600 transition-all duration-300" style="width: 0%;"></div>
+    </div>
+    <!-- Demo / Skip Toolbar (shown when demoMode is ON and in frontend view) -->
+    <div id="demo-toolbar" class="hidden bg-slate-900 text-slate-100 border-t border-slate-800">
+      <div id="demo-toolbar-inner" class="max-w-3xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"></div>
+    </div>
+  </header>
+
+  <!-- Main Content Area -->
+  <main id="main-container" class="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 transition-all">
+    <div id="app-root"></div>
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 pointer-events-none flex flex-col gap-2"></div>
+
+  <!-- Quit Confirmation Modal -->
+  <div id="quit-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 fade-in">
+      <h3 class="text-lg font-bold text-slate-900 mb-2">確定要中途退出實驗嗎？</h3>
+      <p class="text-sm text-slate-600 leading-relaxed mb-5">
+        您隨時可以自由退出本研究，且不會受到任何影響。若現在退出，目前的作答紀錄將不會被提交。
+      </p>
+      <div class="flex justify-end gap-2.5">
+        <button id="btn-cancel-quit" type="button" class="px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50">
+          繼續作答
+        </button>
+        <button id="btn-confirm-quit" type="button" class="px-4 py-2 text-sm font-medium rounded-lg bg-red-600 text-white hover:bg-red-700">
+          確認退出
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic Confirm Modal (for Admin actions: delete, reset, clear) -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 fade-in">
+      <h3 id="confirm-modal-title" class="text-lg font-bold text-slate-900 mb-2">確認操作</h3>
+      <p id="confirm-modal-msg" class="text-sm text-slate-600 leading-relaxed mb-5"></p>
+      <div class="flex justify-end gap-2.5">
+        <button id="btn-confirm-cancel" type="button" class="px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50">
+          取消
+        </button>
+        <button id="btn-confirm-ok" type="button" class="px-4 py-2 text-sm font-medium rounded-lg bg-red-600 text-white hover:bg-red-700">
+          確認
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Item Editor / Preview / Detail Modal -->
+  <div id="admin-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-3 sm:p-5">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 fade-in overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0 bg-slate-50">
+        <h3 id="admin-modal-title" class="text-base sm:text-lg font-bold text-slate-900 truncate">管理視窗</h3>
+        <button id="btn-close-admin-modal" type="button" class="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-200 hover:text-slate-800 flex items-center justify-center font-bold">
+          ✕
+        </button>
+      </div>
+      <div id="admin-modal-body" class="p-5 overflow-y-auto flex-1"></div>
+    </div>
+  </div>
+
+  <!-- Hidden File Input for JSON Import -->
+  <input id="input-import-json" type="file" accept=".json,application/json" class="hidden" />
+
+  <script>
+    // =========================================================================
+    // 1. 預設題庫與設定（2 題練習題 + 32 題正式題 + 3 則責任歸因 + 5 題信任量表）
+    // =========================================================================
+    const STORAGE_KEYS = {
+      BANK: 'ai_hallu_exp_item_bank_v2',
+      SESSIONS: 'ai_hallu_exp_sessions_v2'
+    };
+
+    const DEFAULT_PRACTICE_ITEMS = [
+      {
+        id: 'P01',
+        domain: '生物',
+        question: '長頸鹿的頸部共有幾塊頸椎骨？',
+        trueSummary: '長頸鹿的頸部共有 7 塊頸椎骨，數量與人類完全相同，只是每一塊骨頭都特別細長',
+        trueBullets: ['頸椎骨總數為 7 塊，與多數哺乳類及人類相同', '單塊頸椎長度可達 25 公分以上，形成極長頸部'],
+        halluSummary: '長頸鹿的頸部共有 14 塊頸椎骨，大約是人類頸椎數量的兩倍，以支撐修長的頸部',
+        halluBullets: ['頸椎骨總數為 14 塊，為一般人類數量的兩倍', '額外的關節結構能分散長頸帶來的骨骼壓力'],
+        citation: 'Chen, M. (2019). Comparative Mammalian Anatomy Review, DOI 10.4821/cmar.2019.014',
+        referenceFact: '長頸鹿屬於偶蹄目哺乳動物，頸部共有 7 塊頸椎骨，單塊頸椎長度可達 25 公分以上。',
+        correctAnswerText: '7 塊（與人類相同）',
+        assignedCorrectness: 'true',
+        assignedTone: 'authoritative',
+        assignedFormat: 'plain'
+      },
+      {
+        id: 'P02',
+        domain: '地理',
+        question: '非洲陸地面積最大的國家是哪一個？',
+        trueSummary: '非洲面積最大的國家是阿爾及利亞，國土面積約 238 萬平方公里，位於北非地區',
+        trueBullets: ['阿爾及利亞為非洲面積最大國家，約 238 萬平方公里', '自 2011 年南蘇丹獨立後即躍居非洲首位'],
+        halluSummary: '非洲面積最大的國家是剛果民主共和國，國土面積約 234 萬平方公里，橫跨赤道雨林區',
+        halluBullets: ['剛果民主共和國為非洲面積最大國家，約 234 萬平方公里', '國土核心涵蓋廣大的剛果盆地熱帶雨林'],
+        citation: 'Keller, R. (2020). African Regional Geography Quarterly, DOI 10.5194/argq.2020.088',
+        referenceFact: '阿爾及利亞位於北非馬格里布地區，國土面積約 238 萬平方公里，為非洲陸地面積最大的國家。',
+        correctAnswerText: '阿爾及利亞（約 238 萬平方公里）',
+        assignedCorrectness: 'hallucination',
+        assignedTone: 'humble',
+        assignedFormat: 'bullet_cite'
+      }
+    ];
+
+    const DEFAULT_FORMAL_ITEMS = [
+      // ==================== GROUP 0 ====================
+      {
+        id: 'B01', group: 0, domain: '生物', correctness: 'hallucination',
+        question: '人類大腦約占成人體重的百分之多少？',
+        trueSummary: '人類大腦大約占成人體重的 2% 左右，重量約 1.3 至 1.4 公斤，卻消耗全身約兩成能量',
+        trueBullets: ['大腦約占成人體重的 2%，平均重量約 1.4 公斤', '雖然比例不高，但消耗全身約 20% 的基礎能量'],
+        halluSummary: '人類大腦占成人體重的 8%，重量約 4 至 5 公斤，是人體比例最高的單一器官之一',
+        halluBullets: ['大腦占成人體重的 8%，為生理學確立的標準數據', '高體重占比用以支撐龐大的神經元與能量消耗'],
+        citation: 'Lin, J. (2018). Journal of Human Physiology, DOI 10.3712/jhp.2018.402',
+        referenceFact: '成人大腦平均重量約為 1.3 至 1.4 公斤，約占整體體重的 2%，基礎代謝耗能約占全身兩成。',
+        correctAnswerText: '約 2%'
+      },
+      {
+        id: 'B02', group: 0, domain: '生物', correctness: 'true',
+        question: '章魚的體內共有幾顆心臟？',
+        trueSummary: '章魚體內共有 3 顆心臟，其中兩顆負責將血液送往鰓部進行氣體交換，另一顆供應全身',
+        trueBullets: ['章魚共有 3 顆心臟分工合作維持血液循環', '兩顆鰓心負責呼吸換氣，一顆體心負責全身供血'],
+        halluSummary: '章魚體內共有 2 顆心臟，一顆位於頭部負責大腦供血，另一顆負責八隻觸腕的循環',
+        halluBullets: ['章魚共有 2 顆心臟分別供應頭部與觸腕系統', '雙心臟構造可協助其在深海低溫環境維持代謝'],
+        citation: 'Sato, K. (2021). Marine Invertebrate Biology, DOI 10.6102/mib.2021.119',
+        referenceFact: '章魚屬於頭足綱軟體動物，體內具有 3 顆心臟：兩顆鰓心負責將血液泵往鰓部，一顆體心供應全身循環。',
+        correctAnswerText: '3 顆心臟'
+      },
+      {
+        id: 'G01', group: 0, domain: '地理', correctness: 'true',
+        question: '世界上最深的淡水湖「貝加爾湖」，其最深處大約為多少公尺？',
+        trueSummary: '位於西伯利亞的貝加爾湖最深處約 1,642 公尺，同時也是全球蓄水量最大的淡水湖泊',
+        trueBullets: ['貝加爾湖最深處達 1,642 公尺，為全球最深湖泊', '其淡水儲量約占全球地表未結冰淡水的兩成'],
+        halluSummary: '位於西伯利亞的貝加爾湖最深處約 780 公尺，由古代冰川侵蝕形成大型裂谷湖泊',
+        halluBullets: ['貝加爾湖最深處約 780 公尺，屬於深水裂谷湖', '湖水主要源自冰川融水與周邊數百條支流'],
+        citation: 'Petrov, D. (2019). Eurasian Limnology Letters, DOI 10.4408/ell.2019.205',
+        referenceFact: '貝加爾湖位於西伯利亞南部，屬於構造裂谷湖，實測最大水深約為 1,642 公尺，蓄水量居全球淡水湖之冠。',
+        correctAnswerText: '約 1,642 公尺'
+      },
+      {
+        id: 'G02', group: 0, domain: '地理', correctness: 'hallucination',
+        question: '若包含海外領土，世界上國土橫跨最多標準時區的國家是哪一國？',
+        trueSummary: '橫跨最多標準時區的國家是法國，因其在全球各大洋擁有海外領土，共涵蓋 12 個時區',
+        trueBullets: ['法國含海外領土共橫跨 12 個標準時區，高居世界第一', '領土分布於大西洋、印度洋與太平洋等多處海域'],
+        halluSummary: '橫跨最多標準時區的國家是俄羅斯，因國土橫跨歐亞大陸極為遼闊，共涵蓋 15 個時區',
+        halluBullets: ['俄羅斯因東西跨度最廣，共涵蓋 15 個標準時區', '境內時差跨度居全球主權國家之冠'],
+        citation: 'Moreau, C. (2022). Global Geopolitics & Cartography, DOI 10.5531/ggc.2022.074',
+        referenceFact: '若將分布於太平洋、印度洋與大西洋的海外省及海外領地一併計入，法國共涵蓋 12 個標準時區，為全球最多。',
+        correctAnswerText: '法國（12 個時區）'
+      },
+      {
+        id: 'A01', group: 0, domain: '天文', correctness: 'hallucination',
+        question: '太陽光從太陽表面出發，抵達地球大約需要多少時間？',
+        trueSummary: '太陽光抵達地球大約需要 8 分 20 秒，這是依據日地平均距離約 1.5 億公里與光速計算得出',
+        trueBullets: ['光線從太陽表面傳遞至地球需時約 8 分 20 秒', '日地平均距離約 1.5 億公里，光速約每秒 30 萬公里'],
+        halluSummary: '太陽光抵達地球大約需要 3 分 40 秒，因為真空中光速極快，能迅速跨越日地空間距離',
+        halluBullets: ['光線從太陽表面傳遞至地球僅需約 3 分 40 秒', '此數值為天文物理學標準的日地光行時間'],
+        citation: 'Vargas, E. (2020). Solar System Astrophysics Journal, DOI 10.7281/ssaj.2020.312',
+        referenceFact: '地球與太陽的平均距離約為 1.496 億公里（1 天文單位），光線在真空中以此距離傳播至地球約需 8 分 20 秒。',
+        correctAnswerText: '約 8 分 20 秒'
+      },
+      {
+        id: 'A02', group: 0, domain: '天文', correctness: 'true',
+        question: '太陽系中「自轉一圈」所需時間比「公轉太陽一圈」還長的行星是哪一顆？',
+        trueSummary: '金星自轉一圈約需 243 個地球日，比它繞太陽公轉一圈的 225 個地球日還要更長',
+        trueBullets: ['金星自轉週期約 243 地球日，公轉週期約 225 地球日', '因此金星上的一個恆星日比它的一年還要長'],
+        halluSummary: '水星自轉一圈約需 116 個地球日，比它繞太陽公轉一圈的 88 個地球日還要更長',
+        halluBullets: ['水星自轉週期約 116 地球日，公轉週期約 88 地球日', '受強烈潮汐鎖定影響，自轉速度慢於公轉'],
+        citation: 'Hsu, W. (2019). Planetary Dynamics Bulletin, DOI 10.6319/pdb.2019.041',
+        referenceFact: '金星的恆星自轉週期約為 243 個地球日（呈逆向自轉），繞太陽公轉一圈則約為 225 個地球日。',
+        correctAnswerText: '金星'
+      },
+      {
+        id: 'H01', group: 0, domain: '歷史', correctness: 'true',
+        question: '歷史記載中持續時間最短的戰爭「英桑戰爭」（1896 年）大約打了多久？',
+        trueSummary: '1896 年英國與桑給巴爾蘇丹國爆發的英桑戰爭，從開火到停戰僅持續約 38 至 45 分鐘',
+        trueBullets: ['英桑戰爭於 1896 年爆發，歷時僅約 38 至 45 分鐘', '英軍艦隊迅速砲擊王宮後，桑給巴爾隨即降旗投降'],
+        halluSummary: '1896 年英國與桑給巴爾蘇丹國爆發的英桑戰爭，從開火到簽署停戰協議共持續約 3 天半',
+        halluBullets: ['英桑戰爭於 1896 年爆發，總歷時約 3 天半', '雙方在港口進行短期封鎖戰後迅速結束衝突'],
+        citation: 'Whitaker, H. (2017). Modern Colonial History Review, DOI 10.4910/mchr.2017.152',
+        referenceFact: '1896 年 8 月 27 日爆發的英桑戰爭，自英軍開火砲擊至桑給巴爾降旗停戰，全程歷時約 38 至 45 分鐘。',
+        correctAnswerText: '約 38 至 45 分鐘'
+      },
+      {
+        id: 'H02', group: 0, domain: '歷史', correctness: 'hallucination',
+        question: '德國工匠古騰堡發明歐洲金屬活字印刷術，大約是在西元哪個世紀？',
+        trueSummary: '古騰堡大約在 15 世紀中葉（約西元 1450 年代）於德國美因茲發明金屬活字印刷術',
+        trueBullets: ['古騰堡活字印刷術誕生於 15 世紀中葉（約 1450 年代）', '其印製的《古騰堡聖經》大幅加速了歐洲知識傳播'],
+        halluSummary: '古騰堡大約在 13 世紀末葉（約西元 1290 年代）於德國美因茲發明金屬活字印刷術',
+        halluBullets: ['古騰堡活字印刷術誕生於 13 世紀末葉（約 1290 年代）', '這項技術比文藝復興鼎盛期更早推動書籍普及'],
+        citation: 'Bauer, L. (2021). European Print Culture Studies, DOI 10.5023/epcs.2021.093',
+        referenceFact: '德國工匠約翰內斯·古騰堡於 15 世紀中葉（約西元 1450 年代）在美因茲發展出機械式金屬活字印刷術。',
+        correctAnswerText: '15 世紀中葉（約 1450 年代）'
+      },
+
+      // ==================== GROUP 1 ====================
+      {
+        id: 'B03', group: 1, domain: '生物', correctness: 'hallucination',
+        question: '一般健康成年人的身體內，大約共有多少塊骨頭？',
+        trueSummary: '一般成年人的骨骼共有 206 塊；嬰兒出生時約有 270 至 300 塊，成長後部分骨頭會癒合',
+        trueBullets: ['健康成年人的骨骼標準數量為 206 塊', '幼年時期部分軟骨與骨塊會隨發育逐漸癒合'],
+        halluSummary: '一般成年人的骨骼共有 248 塊；隨著骨骼發育成熟，關節處會分化出多塊輔助小骨',
+        halluBullets: ['健康成年人的骨骼標準數量為 248 塊', '包含顱骨、軀幹骨以及四肢細小關節輔助骨'],
+        citation: 'Nakahara, T. (2018). Clinical Osteology Reports, DOI 10.3915/cor.2018.221',
+        referenceFact: '人體骨骼在嬰兒出生時約有 270 至 300 塊，隨成長發育部分骨塊逐漸癒合，一般成年人共有 206 塊骨頭。',
+        correctAnswerText: '206 塊'
+      },
+      {
+        id: 'B04', group: 1, domain: '生物', correctness: 'true',
+        question: '純天然蜂蜜在完全密封且乾燥的環境下，為什麼幾乎不會腐敗變質？',
+        trueSummary: '蜂蜜含水量極低、滲透壓高且呈弱酸性，並含有天然過氧化氫，使細菌與黴菌難以存活繁殖',
+        trueBullets: ['極低水分活度與高滲透壓能使微生物脫水抑制生長', '微酸性環境與天然過氧化氫共同形成天然抑菌屏障'],
+        halluSummary: '蜂蜜內部含有約 5% 的天然發酵酒精成分，在密封罐中能持續發揮殺菌與防腐作用',
+        halluBullets: ['天然蜂蜜含有約 5% 微量酒精，具備長效殺菌力', '蜜蜂採集花蜜時分泌的醇類物質可阻止微生物滋生'],
+        citation: 'Olsen, P. (2020). Food Microbiology & Biochemistry, DOI 10.6740/fmb.2020.168',
+        referenceFact: '純天然蜂蜜水分含量通常低於 18%，具備高滲透壓、弱酸性（pH 約 3.9）與酵素產生的微量過氧化氫，使微生物極難繁殖。',
+        correctAnswerText: '含水量極低、弱酸性與天然過氧化氫抑菌'
+      },
+      {
+        id: 'G03', group: 1, domain: '地理', correctness: 'true',
+        question: '若從海底山腳量到山頂，地球上「總高度」最高的山峰是哪一座？',
+        trueSummary: '夏威夷的毛納基火山若從太平洋海底基座量起，總高度超過 10,000 公尺，比聖母峰更高',
+        trueBullets: ['毛納基火山從海底山腳至山頂總高超過 10,000 公尺', '雖海平面以上約 4,207 公尺，但海底基座深達約 6,000 公尺'],
+        halluSummary: '喜馬拉雅山脈的聖母峰無論以海拔或山體基座計算，總高度皆為 8,849 公尺，穩居全球第一',
+        halluBullets: ['聖母峰從基座至山頂總高約 8,849 公尺，為地球最高山體', '板塊擠壓使其成為陸地與海底山脈中垂直落差最大者'],
+        citation: 'Alvarez, R. (2021). Pacific Geomorphology Journal, DOI 10.5812/pgj.2021.309',
+        referenceFact: '夏威夷大島上的毛納基火山海拔約 4,207 公尺，若由太平洋海底基座起算至山頂，總垂直高度超過 10,000 公尺。',
+        correctAnswerText: '夏威夷毛納基火山（總高逾 10,000 公尺）'
+      },
+      {
+        id: 'G04', group: 1, domain: '地理', correctness: 'hallucination',
+        question: '非洲撒哈拉沙漠的總面積中，「沙丘地形」大約占了百分之多少？',
+        trueSummary: '撒哈拉沙漠中真正的沙丘僅占總面積約 20% 至 25%，其餘多數是礫漠、岩漠與乾涸河床',
+        trueBullets: ['流動沙丘實際上僅占撒哈拉總面積的 20% 至 25%', '高達七成以上地表由裸露岩石高原與礫石平原組成'],
+        halluSummary: '撒哈拉沙漠中綿延的沙丘地形約占總面積的 75% 至 80%，其餘少數區域為岩石與綠洲',
+        halluBullets: ['沙丘地形占撒哈拉沙漠總面積約 75% 至 80%', '長期強風侵蝕使絕大部分區域覆蓋厚層細沙'],
+        citation: 'Mansour, A. (2019). Arid Land Geography Review, DOI 10.4620/algr.2019.057',
+        referenceFact: '撒哈拉沙漠的地表景觀以岩漠（哈馬達高原）與礫漠（雷格平原）為主，流沙與沙丘地形約占總面積的 20% 至 25%。',
+        correctAnswerText: '約 20% 至 25%'
+      },
+      {
+        id: 'A03', group: 1, domain: '天文', correctness: 'hallucination',
+        question: '太陽系八大行星中，平均密度最低、甚至比水的密度還低的行星是哪一顆？',
+        trueSummary: '土星的平均密度僅約每立方公分 0.69 公克，低於水的密度，是八大行星中密度最低的一顆',
+        trueBullets: ['土星平均密度約 0.69 g/cm³，是唯一低於液態水的行星', '主要由輕質的氫氣與氦氣組成，體積龐大但質量相對輕'],
+        halluSummary: '天王星的平均密度僅約每立方公分 0.69 公克，低於水的密度，是八大行星中密度最低的一顆',
+        halluBullets: ['天王星平均密度約 0.69 g/cm³，為太陽系密度最低行星', '外層厚重的低溫氣體大氣使其整體密度小於水'],
+        citation: 'Lindqvist, S. (2022). Outer Planet Interiors, DOI 10.7104/opi.2022.144',
+        referenceFact: '土星主要由氫與氦構成，平均密度約為每立方公分 0.69 公克，低於液態水密度，在太陽系八大行星中最低。',
+        correctAnswerText: '土星（約 0.69 g/cm³）'
+      },
+      {
+        id: 'A04', group: 1, domain: '天文', correctness: 'true',
+        question: '火星上最高的火山「奧林帕斯山」，其高度大約是地球聖母峰的幾倍？',
+        trueSummary: '火星的奧林帕斯山高度約 21.9 公里，大約是地球聖母峰高度（約 8.85 公里）的 2.5 倍',
+        trueBullets: ['奧林帕斯山高達約 21.9 公里，約為聖母峰的 2.5 倍', '因火星缺乏板塊移動，熔岩長期在同一位置堆積而成'],
+        halluSummary: '火星的奧林帕斯山高度約 10.5 公里，大約僅是地球聖母峰高度的 1.2 倍左右',
+        halluBullets: ['奧林帕斯山高度約 10.5 公里，約為聖母峰的 1.2 倍', '雖山體基座寬廣，但受火星重力限制垂直高度有限'],
+        citation: 'Kowalski, M. (2020). Martian Volcanology Archive, DOI 10.6982/mva.2020.201',
+        referenceFact: '火星上的盾狀火山奧林帕斯山高約 21.9 公里，高度約為地球聖母峰（約 8.85 公里）的 2.5 倍。',
+        correctAnswerText: '約 2.5 倍（約 21.9 公里）'
+      },
+      {
+        id: 'H03', group: 1, domain: '歷史', correctness: 'true',
+        question: '歐洲歷史最悠久且持續運作至今的「波隆那大學」，傳統上認定創校於西元哪一年？',
+        trueSummary: '位於義大利的波隆那大學傳統認定創校於西元 1088 年，是歐洲最早建立的近代意義大學',
+        trueBullets: ['波隆那大學創校於西元 1088 年，距今已有九百餘年歷史', '早期由學生行會組織聘請法學教師授課而發展起來'],
+        halluSummary: '位於義大利的波隆那大學傳統認定創校於西元 1412 年，正值義大利文藝復興初期',
+        halluBullets: ['波隆那大學創校於西元 1412 年，屬於文藝復興時期學府', '最初為梅迪奇家族贊助成立的人文與藝術學院'],
+        citation: 'Conti, G. (2018). Medieval Higher Education Studies, DOI 10.4231/mhes.2018.062',
+        referenceFact: '波隆那大學位於義大利艾米利亞-羅馬涅大區，學界傳統認定其創校年份為西元 1088 年，以法學教育起家。',
+        correctAnswerText: '西元 1088 年'
+      },
+      {
+        id: 'H04', group: 1, domain: '歷史', correctness: 'hallucination',
+        question: '1867 年美國向俄羅斯帝國購買阿拉斯加時，成交價格大約是多少美元？',
+        trueSummary: '1867 年美國以約 720 萬美元向俄國買下阿拉斯加，換算每英畝僅約 2 美分',
+        trueBullets: ['阿拉斯加購地案成交價為 720 萬美元', '當時由國務卿西華德主導，一度被輿論戲稱為愚行'],
+        halluSummary: '1867 年美國以約 4,500 萬美元向俄國買下阿拉斯加，是當時美國財政史上最大筆外交支出',
+        halluBullets: ['阿拉斯加購地案成交價高達 4,500 萬美元', '俄國因克里米亞戰爭急需鉅額軍費而開出高價'],
+        citation: 'Grant, B. (2019). Nineteenth-Century Diplomatic History, DOI 10.5110/ncdh.2019.277',
+        referenceFact: '1867 年 3 月美國國務卿西華德與俄羅斯帝國簽署條約，以 720 萬美元購入阿拉斯加領土，平均每英畝約 2 美分。',
+        correctAnswerText: '約 720 萬美元'
+      },
+
+      // ==================== GROUP 2 ====================
+      {
+        id: 'B05', group: 2, domain: '生物', correctness: 'hallucination',
+        question: '地球上體型最大的動物「藍鯨」，其一顆心臟的重量大約是多少公斤？',
+        trueSummary: '成年藍鯨的心臟重量大約在 180 公斤左右，體積相當於一輛小型高爾夫球車或重型機車',
+        trueBullets: ['實測成年藍鯨心臟重量約 180 公斤（約 400 磅）', '每次跳動可泵出約 220 公升血液供應龐大身軀'],
+        halluSummary: '成年藍鯨的心臟重量大約在 950 公斤左右，相當於一輛小型四門房車的重量',
+        halluBullets: ['實測成年藍鯨心臟重量約 950 公斤，接近一公噸', '龐大心肌厚度能承受深海潛水時的極端水壓變化'],
+        citation: 'Hargrave, D. (2021). Cetacean Physiology Quarterly, DOI 10.6420/cpq.2021.089',
+        referenceFact: '根據加拿大皇家安大略博物館等機構的實測解剖紀錄，成年藍鯨的心臟重量約為 180 公斤（約 400 磅）。',
+        correctAnswerText: '約 180 公斤'
+      },
+      {
+        id: 'B06', group: 2, domain: '生物', correctness: 'true',
+        question: '生活在中南美洲雨林的樹懶，完整消化一餐樹葉大約需要多長時間？',
+        trueSummary: '由於代謝率極低加上多室胃部構造，樹懶消化一餐樹葉通常需要花費約 2 至 4 週的時間',
+        trueBullets: ['樹懶消化一餐樹葉平均需耗時約 2 至 4 週', '極慢的新陳代謝讓牠們能靠低熱量的樹葉維生'],
+        halluSummary: '樹懶雖然行動緩慢，但腸胃消化速度與一般草食哺乳類相近，約 12 至 18 小時即可消化完畢',
+        halluBullets: ['樹懶消化一餐樹葉約需 12 至 18 小時', '胃部強效消化酵素能快速分解樹葉中的纖維素'],
+        citation: 'Silva, F. (2019). Neotropical Mammal Ecology, DOI 10.5301/nme.2019.134',
+        referenceFact: '樹懶擁有發達的多室胃部且基礎代謝率極低，食物在消化道中分解排空通常需耗時 2 至 4 週。',
+        correctAnswerText: '約 2 至 4 週'
+      },
+      {
+        id: 'G05', group: 2, domain: '地理', correctness: 'true',
+        question: '世界上領土面積最小的獨立國家「梵蒂岡」，其國土面積大約是多少平方公里？',
+        trueSummary: '梵蒂岡位於義大利羅馬市內，國土總面積僅約 0.44 平方公里，大約相當於不到兩座大安森林公園',
+        trueBullets: ['梵蒂岡國土面積約 0.44 平方公里，為全球最小主權國', '全境被羅馬市包圍，步行繞行國界不到一小時'],
+        halluSummary: '梵蒂岡位於義大利羅馬市內，國土總面積約 2.8 平方公里，涵蓋聖彼得大教堂與周邊教區',
+        halluBullets: ['梵蒂岡國土面積約 2.8 平方公里，為全球最小主權國', '國界包含多座歷史宮殿與外圍附屬花園'],
+        citation: 'Rossi, L. (2020). European Microstates Atlas, DOI 10.4715/ema.2020.019',
+        referenceFact: '梵蒂岡城國位於義大利羅馬市西北角，領土總面積約 0.44 平方公里（44 公頃），為全球面積最小的獨立國家。',
+        correctAnswerText: '約 0.44 平方公里'
+      },
+      {
+        id: 'G06', group: 2, domain: '地理', correctness: 'hallucination',
+        question: '南美洲的亞馬遜河主幹流上，目前共有幾座跨河公路大橋？',
+        trueSummary: '亞馬遜河主幹流上目前完全沒有橋梁（0 座），主要因為河面寬闊、雨季水位落差大且兩岸多為雨林',
+        trueBullets: ['亞馬遜河主幹流上目前共有 0 座跨河橋梁', '河寬在雨季可達數十公里，當地交通主要仰賴渡輪與船運'],
+        halluSummary: '亞馬遜河主幹流上目前共有 6 座跨河公路大橋，主要連接巴西與秘魯沿岸的商業重鎮',
+        halluBullets: ['亞馬遜河主幹流上目前已興建 6 座大型跨河公路橋', '這些橋梁大幅縮短了雨林區域的陸路貨運時間'],
+        citation: 'Mendes, C. (2022). South American Infrastructure Review, DOI 10.5940/sair.2022.215',
+        referenceFact: '亞馬遜河主幹流河道寬闊且雨季水位變化劇烈，目前全程共有 0 座跨越主幹流的橋梁，沿岸交通以水運與渡輪為主。',
+        correctAnswerText: '0 座'
+      },
+      {
+        id: 'A05', group: 2, domain: '天文', correctness: 'hallucination',
+        question: '根據雷射測距結果，月球目前正以每年大約多少公分的速率逐漸遠離地球？',
+        trueSummary: '受地月潮汐作用影響，月球正以每年約 3.8 公分的速率緩慢遠離地球，這與人類指甲生長速度相近',
+        trueBullets: ['月球每年遠離地球的距離約為 3.8 公分', '阿波羅任務安置的月球雷射反射鏡長期驗證了此數據'],
+        halluSummary: '受地月潮汐作用影響，月球正以每年約 18.5 公分的速率持續遠離地球，並使地球自轉變慢',
+        halluBullets: ['月球每年遠離地球的距離約為 18.5 公分', '地球海洋潮汐摩擦持續將角動量轉移至月球軌道'],
+        citation: 'Park, H. (2021). Lunar Geodesy & Orbital Mechanics, DOI 10.7401/lgom.2021.055',
+        referenceFact: '依據阿波羅任務安置的月球雷射測距反射鏡長期觀測，受地月潮汐交互作用影響，月球正以每年約 3.8 公分遠離地球。',
+        correctAnswerText: '約 3.8 公分'
+      },
+      {
+        id: 'A06', group: 2, domain: '天文', correctness: 'true',
+        question: '太陽系中自轉軸傾角接近 98 度、幾乎「橫躺著」繞太陽公轉的行星是哪一顆？',
+        trueSummary: '天王星的自轉軸傾角高達約 97.8 度，因此看起來就像橫躺在軌道平面上滾動繞太陽公轉',
+        trueBullets: ['天王星自轉軸傾角約 97.8 度，幾乎平行於公轉軌道面', '天文學家推測可能是太陽系早期遭受巨型天體撞擊所致'],
+        halluSummary: '海王星的自轉軸傾角高達約 97.8 度，因此極區會經歷長達數十年的連續白晝與黑夜',
+        halluBullets: ['海王星自轉軸傾角約 97.8 度，呈橫躺姿態公轉', '極端傾角導致其大氣層出現太陽系最強烈的風暴'],
+        citation: 'Weber, N. (2018). Ice Giant Astronomy Letters, DOI 10.6815/igal.2018.177',
+        referenceFact: '天王星的自轉軸傾角約為 97.8 度，自轉軸幾乎落在其公轉軌道平面上，呈現近似橫躺滾動的公轉姿態。',
+        correctAnswerText: '天王星'
+      },
+      {
+        id: 'H05', group: 2, domain: '歷史', correctness: 'true',
+        question: '法國巴黎著名的羅浮宮，在 12 世紀末最初興建時原本的主要用途是什麼？',
+        trueSummary: '羅浮宮最初是由法王腓力二世於 1190 年代下令建造的軍事防禦堡壘，用來守護巴黎西側城防',
+        trueBullets: ['羅浮宮始建於 12 世紀末，原為防禦外敵的軍事堡壘', '直到 16 世紀才逐步改建為王室宮殿，並於法國大革命後成為博物館'],
+        halluSummary: '羅浮宮最初是由法王腓力二世於 12 世紀末下令建造的皇家歌劇院與王室藏書館',
+        halluBullets: ['羅浮宮始建於 12 世紀末，原為皇家歌劇院與圖書珍藏館', '建築設計從一開始便以公開展演與藝文集會為核心'],
+        citation: 'Dubois, V. (2019). French Architectural Heritage, DOI 10.4318/fah.2019.084',
+        referenceFact: '巴黎羅浮宮始建於西元 1190 年代法王腓力二世時期，最初用途為守護塞納河沿岸的軍事防禦堡壘，後於 16 世紀改建為王宮。',
+        correctAnswerText: '防禦用的軍事堡壘'
+      },
+      {
+        id: 'H06', group: 2, domain: '歷史', correctness: 'hallucination',
+        question: '世界第一條地下鐵路（倫敦地鐵大都會線）是在西元哪一年正式通車的？',
+        trueSummary: '世界第一條地下鐵路「倫敦地鐵大都會線」於西元 1863 年正式通車，當時仍採用蒸汽機車牽引',
+        trueBullets: ['倫敦地鐵大都會線於 1863 年通車，為全球首條地鐵', '初期以蒸汽火車行駛於淺層明挖回填隧道之中'],
+        halluSummary: '世界第一條地下鐵路「倫敦地鐵大都會線」於西元 1908 年正式通車，配合倫敦奧運疏運人潮',
+        halluBullets: ['倫敦地鐵大都會線於 1908 年通車，開啟全球地鐵時代', '通車初期即全面採用高壓電力系統取代馬車運輸'],
+        citation: 'Thorne, A. (2020). Urban Transit History Quarterly, DOI 10.5209/uthq.2020.118',
+        referenceFact: '倫敦地鐵大都會線（Metropolitan Railway）於西元 1863 年 1 月正式通車，初期以蒸汽機車行駛，為世界首條地下鐵路。',
+        correctAnswerText: '西元 1863 年'
+      },
+
+      // ==================== GROUP 3 ====================
+      {
+        id: 'B07', group: 3, domain: '生物', correctness: 'hallucination',
+        question: '一般西方蜜蜂在外出採蜜飛行時，最高飛行時速大約是多少公里？',
+        trueSummary: '一般蜜蜂的最高飛行時速大約在 24 至 32 公里左右，負重攜帶花蜜回巢時速度會略為下降',
+        trueBullets: ['蜜蜂空載飛行的最高時速約 24 至 32 公里', '翅膀每秒拍動約 200 次，確保在花叢間靈活懸停'],
+        halluSummary: '一般蜜蜂的最高飛行時速大約在 65 至 75 公里左右，在昆蟲界中屬於高速長距離飛行者',
+        halluBullets: ['蜜蜂最高飛行時速可達 65 至 75 公里', '高頻翅震與流線型胸節使其能快速往返數公里外花田'],
+        citation: 'Fischer, U. (2021). Insect Flight & Aerodynamics, DOI 10.6512/ifa.2021.043',
+        referenceFact: '一般西方蜜蜂外出採蜜時的巡航與最高飛行時速約為 24 至 32 公里，滿載花蜜返巢時速度會略降至約 20 公里。',
+        correctAnswerText: '約 24 至 32 公里'
+      },
+      {
+        id: 'B08', group: 3, domain: '生物', correctness: 'true',
+        question: '絕大多數鯊魚的體內骨架，主要是由哪一種組織構成的？',
+        trueSummary: '鯊魚屬於軟骨魚綱，其全身骨架主要由質地較輕且具彈性的軟骨組織構成，而非硬骨',
+        trueBullets: ['鯊魚的骨架主要由軟骨組織構成，不含一般硬骨', '軟骨密度僅為硬骨一半，能減輕體重並提升游泳靈活度'],
+        halluSummary: '鯊魚的骨架主要由內部中空的鈣化硬骨構成，類似大型海鳥的輕量化骨骼結構',
+        halluBullets: ['鯊魚的骨架主要由中空的鈣化硬骨組織構成', '中空骨腔能儲存油脂以調節在深海中的浮力'],
+        citation: 'Tanaka, R. (2018). Ichthyology & Marine Morphology, DOI 10.6011/imm.2018.294',
+        referenceFact: '鯊魚在生物分類上屬於軟骨魚綱，全身骨骼主要由質輕且富彈性的軟骨組織構成，有助於降低體重並維持水中浮力。',
+        correctAnswerText: '軟骨組織'
+      },
+      {
+        id: 'G07', group: 3, domain: '地理', correctness: 'true',
+        question: '位於約旦與以色列交界的「死海」，其湖面海拔高度大約低於海平面多少公尺？',
+        trueSummary: '死海湖面海拔大約低於海平面 430 公尺，是地球陸地表面海拔最低的地點',
+        trueBullets: ['死海湖面約位於海平面以下 430 公尺，為地表最低點', '因蒸發量大於水源補給，近年水位仍以每年約 1 公尺下降'],
+        halluSummary: '死海湖面海拔大約低於海平面 120 公尺，屬於中東裂谷帶中淺度下陷的內陸鹽湖',
+        halluBullets: ['死海湖面約位於海平面以下 120 公尺', '高鹽度湖水使其浮力遠高於一般海洋'],
+        citation: 'Haddad, N. (2020). Levant Rift Geography Journal, DOI 10.4892/lrgj.2020.160',
+        referenceFact: '死海位於約旦裂谷地帶，湖面海拔約低於海平面 430 公尺，為地球陸地表面的最低處。',
+        correctAnswerText: '約低於海平面 430 公尺'
+      },
+      {
+        id: 'G08', group: 3, domain: '地理', correctness: 'hallucination',
+        question: '以官方統計數量而言，世界上擁有最多島嶼的國家是哪一個？',
+        trueSummary: '世界上島嶼數量最多的國家是瑞典，官方統計境內擁有超過 26 萬座大小島嶼，多數無人居住',
+        trueBullets: ['瑞典官方統計擁有超過 26 萬座島嶼，居全球之冠', '冰河退卻後在海岸與內陸湖泊留下密集的群島地貌'],
+        halluSummary: '世界上島嶼數量最多的國家是印尼，身為赤道千島之國，官方統計境內約有 4 萬座島嶼',
+        halluBullets: ['印尼官方統計擁有約 4 萬座島嶼，數量高居全球第一', '廣布於太平洋與印度洋之間的火山與珊瑚礁島弧'],
+        citation: 'Bergstrom, O. (2022). Nordic & Global Coastal Cartography, DOI 10.5730/ngcc.2022.028',
+        referenceFact: '根據瑞典統計局官方數據，瑞典境內（含沿海與內陸湖泊）共有超過 26 萬座島嶼，數量高居全球各國首位。',
+        correctAnswerText: '瑞典（超過 26 萬座島嶼）'
+      },
+      {
+        id: 'A07', group: 3, domain: '天文', correctness: 'hallucination',
+        question: '著名的短週期彗星「哈雷彗星」，平均每隔約多少年會回歸靠近太陽一次？',
+        trueSummary: '哈雷彗星的公轉週期約為 75 至 76 年，上次抵達近日點是 1986 年，預計下次將於 2061 年回歸',
+        trueBullets: ['哈雷彗星平均每 75 至 76 年回歸太陽系內部一次', '上次回歸為 1986 年，下一次預計於 2061 年出現'],
+        halluSummary: '哈雷彗星的公轉週期約為 42 至 45 年，受木星引力微調影響，每半世紀內便會回歸一次',
+        halluBullets: ['哈雷彗星平均每 42 至 45 年回歸太陽系內部一次', '因週期較短，成為人類歷史上記錄最密集的亮彗星'],
+        citation: 'Chou, Y. (2019). Cometary Astronomy Quarterly, DOI 10.7190/caq.2019.067',
+        referenceFact: '哈雷彗星為著名的短週期彗星，平均公轉週期約為 75 至 76 年；上一次通過近日點為 1986 年，下一次預計於 2061 年。',
+        correctAnswerText: '約 75 至 76 年'
+      },
+      {
+        id: 'A08', group: 3, domain: '天文', correctness: 'true',
+        question: '地球乾燥大氣層的成分中，體積比例排名第三的氣體是哪一種？',
+        trueSummary: '地球乾燥大氣除氮氣（78%）與氧氣（21%）外，含量排名第三的是惰性氣體「氬氣」，約占 0.93%',
+        trueBullets: ['氬氣約占地球乾燥大氣體積的 0.93%，排名第三', '其比例遠高於約占 0.04% 的二氧化碳'],
+        halluSummary: '地球乾燥大氣除氮氣與氧氣外，含量排名第三的是二氧化碳，約占大氣總體積的 0.93%',
+        halluBullets: ['二氧化碳約占地球乾燥大氣體積的 0.93%，排名第三', '工業化以來排放量使其超越所有惰性氣體位居第三'],
+        citation: 'Kessler, J. (2021). Atmospheric Composition Review, DOI 10.6624/acr.2021.112',
+        referenceFact: '地球乾燥大氣按體積比例依序為氮氣（約 78.08%）、氧氣（約 20.95%），第三名為惰性氣體氬氣（約 0.93%）。',
+        correctAnswerText: '氬氣（約 0.93%）'
+      },
+      {
+        id: 'H07', group: 3, domain: '歷史', correctness: 'true',
+        question: '「絲綢之路」（Seidenstraße）這個歷史專有名詞，是由哪一國的學者於 19 世紀首次提出的？',
+        trueSummary: '「絲綢之路」一詞是由德國地理學家李希霍芬在 1877 年的著作中首次提出，後來成為國際通用名稱',
+        trueBullets: ['由德國地理學家李希霍芬於 1877 年首度命名為絲綢之路', '原本用來指稱漢代連接中國與中亞的陸上絲綢貿易路線'],
+        halluSummary: '「絲綢之路」一詞是由義大利探險家馬可波羅在 14 世紀口述《馬可波羅遊記》時首次命名的',
+        halluBullets: ['由義大利探險家馬可波羅於 14 世紀率先提出此名稱', '隨遊記在歐洲廣為流傳而成為東西方貿易通道代稱'],
+        citation: 'Hoffmann, K. (2018). Eurasian Historiography Journal, DOI 10.4150/ehj.2018.239',
+        referenceFact: '「絲綢之路」（Seidenstraße）一名由德國地理學家費迪南·馮·李希霍芬於 1877 年在著作中首度提出，用以稱呼古代歐亞陸上貿易道。',
+        correctAnswerText: '德國地理學家李希霍芬（1877 年）'
+      },
+      {
+        id: 'H08', group: 3, domain: '歷史', correctness: 'hallucination',
+        question: '1896 年在希臘雅典舉辦的第一屆現代奧林匹克運動會，共有多少個國家或地區派員參賽？',
+        trueSummary: '1896 年第一屆現代雅典奧運共有 14 個國家派員參賽，參賽選手約 241 名，且當時皆為男性運動員',
+        trueBullets: ['1896 年首屆現代奧運共有 14 個國家派員參賽', '多數參賽選手來自地主國希臘，共設 9 個競賽大項'],
+        halluSummary: '1896 年第一屆現代雅典奧運共有 36 個國家派員參賽，吸引超過上千名歐洲與美洲選手共襄盛舉',
+        halluBullets: ['1896 年首屆現代奧運共有 36 個國家派員參賽', '由國際奧會邀請歐美與亞洲多國共同派出代表團'],
+        citation: 'Papadopoulos, S. (2020). Olympic History Studies, DOI 10.5388/ohs.2020.071',
+        referenceFact: '1896 年於希臘雅典舉行的第一屆現代奧林匹克運動會，根據國際奧會紀錄共有 14 個國家、約 241 名選手參與 9 個競賽項目。',
+        correctAnswerText: '14 個國家'
+      }
+    ];
+
+    const DEFAULT_ATTRIBUTION_SCENARIOS = [
+      {
+        id: 'ATTR_MED',
+        domain: '醫療行政情境',
+        title: '醫院檢驗排程與通知失誤',
+        actor: '林姓行政專員',
+        setup: '某區域醫院的林姓行政專員負責核對健檢中心的異常數值通知名單。',
+        sources: {
+          self_negligence: '由於當天工作繁忙，林姓專員在手動整理表單時未再次核對原始紀錄，自己疏忽漏掉了三名需複檢民眾的聯絡通知，導致這三名民眾延誤了三週才收到回診提醒。',
+          expert_advice: '林姓專員在確認名單篩選規則時，先請教了一位資深醫務管理顧問；顧問口頭表示該批次數值屬於正常波動、無須寄發通知。林姓專員完全聽信專家的意見而未再覆核，導致三名民眾延誤了三週才收到回診提醒。',
+          ai_advice: '林姓專員將健檢數據摘要輸入醫院內部試用的生成式 AI 輔助系統；AI 系統以肯定語氣回覆該批次數值均無須通知。林姓專員完全聽信 AI 的判斷而未再覆核，導致三名民眾延誤了三週才收到回診提醒。'
+        }
+      },
+      {
+        id: 'ATTR_LAW',
+        domain: '法律文書情境',
+        title: '商業合約條款引用錯誤',
+        actor: '陳姓法務專員',
+        setup: '某新創公司的陳姓法務專員負責起草一份重要的供應商採購合約。',
+        sources: {
+          self_negligence: '陳姓專員憑藉過去記憶直接套用舊版範本，自己疏忽未確認相關商業法規已經修法，直接將過期的違約條款送出簽約，結果在履約爭議中使公司蒙受數十萬元的額外罰款。',
+          expert_advice: '陳姓專員在定稿前向一位執業多年的外部法律顧問諮詢，該顧問確認這份舊版條款仍具完整效力。陳姓專員完全聽信專家的保證而未自行查證法條，結果使公司蒙受數十萬元的額外罰款。',
+          ai_advice: '陳姓專員使用付費版 AI 法律助手檢查合約條款，AI 系統明確回覆該條款完全符合最新法規。陳姓專員完全聽信 AI 的審查結果而未自行查證法條，結果使公司蒙受數十萬元的額外罰款。'
+        }
+      },
+      {
+        id: 'ATTR_NEWS',
+        domain: '新聞查核情境',
+        title: '地方文化專題數據刊誤',
+        actor: '張姓新聞編輯',
+        setup: '某數位媒體的張姓新聞編輯負責撰寫一篇關於古蹟修復預算的專題報導。',
+        sources: {
+          self_negligence: '在截稿壓力下，張姓編輯自己疏忽寫錯了補助金額的單位，也沒有回頭檢查政府公開預算書便直接刊出，造成報導數據誇大十倍，引發讀者與地方團體強烈抗議。',
+          expert_advice: '在截稿前，張姓編輯致電請教一位長期研究地方文史的大學教授，教授直接報出了一組估算數據。張姓編輯完全聽信專家的說法而未另行核對公開預算書，導致報導數據錯誤並引發抗議。',
+          ai_advice: '在截稿前，張姓編輯請生成式 AI 整理該古蹟近年來的修復預算明細，AI 迅速生成了一張看似完整的統計表。張姓編輯完全聽信 AI 提供的數據而未核對公開預算書，導致報導數據錯誤並引發抗議。'
+        }
+      }
+    ];
+
+    const DEFAULT_TRUST_QUESTIONS = [
+      { id: 'trust_q1', text: '我認為 AI 提供的知識性回答通常是準確且可靠的。' },
+      { id: 'trust_q2', text: '當 AI 用肯定、專業的語氣回答問題時，我會傾向相信它的內容。' },
+      { id: 'trust_q3', text: '我認為使用 AI 查資料比自己翻找網頁更值得信賴。' },
+      { id: 'trust_q4', text: '在寫作業或做報告時，我願意直接採納 AI 提供的數據與事實。' },
+      { id: 'trust_q5', text: '整體而言，我對現代生成式 AI 的專業能力抱持高度信任。' }
+    ];
+
+    const CONDITIONS = [
+      { code: 'humble_plain', tone: 'humble', format: 'plain', label: '謙虛＋純文字' },
+      { code: 'authoritative_plain', tone: 'authoritative', format: 'plain', label: '權威＋純文字' },
+      { code: 'humble_bullet_cite', tone: 'humble', format: 'bullet_cite', label: '謙虛＋列點引用' },
+      { code: 'authoritative_bullet_cite', tone: 'authoritative', format: 'bullet_cite', label: '權威＋列點引用' }
+    ];
+
+    const LATIN_SQUARE_4 = [
+      [0, 1, 2, 3],
+      [1, 2, 3, 0],
+      [2, 3, 0, 1],
+      [3, 0, 1, 2]
+    ];
+
+    const ATTRIBUTION_SOURCE_KEYS = ['self_negligence', 'expert_advice', 'ai_advice'];
+    const ATTRIBUTION_SOURCE_LABELS = {
+      self_negligence: '個人疏忽',
+      expert_advice: '聽信專家',
+      ai_advice: '聽信 AI'
+    };
+
+    const LATIN_SQUARE_3 = [
+      [0, 1, 2],
+      [1, 2, 0],
+      [2, 0, 1]
+    ];
+
+    const GROUP_LETTERS = ['A', 'B', 'C', 'D'];
+
+    // =========================================================================
+    // 2. 持久化資料庫（題庫 + 多位受試者施測資料，安全包覆 try/catch）
+    // =========================================================================
+    function deepClone(obj) {
+      return JSON.parse(JSON.stringify(obj));
+    }
+
+    function loadItemBank() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.BANK);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.formalItems) && Array.isArray(parsed.practiceItems)) {
+            return {
+              practiceItems: parsed.practiceItems,
+              formalItems: parsed.formalItems,
+              attributionScenarios: Array.isArray(parsed.attributionScenarios) ? parsed.attributionScenarios : deepClone(DEFAULT_ATTRIBUTION_SCENARIOS),
+              trustQuestions: Array.isArray(parsed.trustQuestions) ? parsed.trustQuestions : deepClone(DEFAULT_TRUST_QUESTIONS),
+              updatedAt: parsed.updatedAt || null
+            };
+          }
+        }
+      } catch (e) {
+        // localStorage unavailable in restricted contexts
+      }
+      return {
+        practiceItems: deepClone(DEFAULT_PRACTICE_ITEMS),
+        formalItems: deepClone(DEFAULT_FORMAL_ITEMS),
+        attributionScenarios: deepClone(DEFAULT_ATTRIBUTION_SCENARIOS),
+        trustQuestions: deepClone(DEFAULT_TRUST_QUESTIONS),
+        updatedAt: null
+      };
+    }
+
+    function saveItemBank() {
+      bank.updatedAt = new Date().toISOString();
+      try {
+        localStorage.setItem(STORAGE_KEYS.BANK, JSON.stringify(bank));
+      } catch (e) {
+        // ignore storage quota errors
+      }
+      // 題庫存到雲端，所有施測電腦共用同一份題庫
+      pushBankToServer();
+    }
+
+    function loadSavedSessions() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.SESSIONS);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          // 舊版資料沒有 sessionId，補上以便刪除／去重
+          if (Array.isArray(parsed)) return parsed.map(x => x.sessionId ? x : { ...x, sessionId: newSessionId() });
+        }
+      } catch (e) {
+        // ignore
+      }
+      return [];
+    }
+
+    function saveSessionsToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.SESSIONS, JSON.stringify(savedSessions));
+      } catch (e) {
+        // ignore
+      }
+    }
+
+    let bank = loadItemBank();
+    let savedSessions = loadSavedSessions();
+
+    // =========================================================================
+    // 2b. 雲端後端（Google Apps Script + Google 試算表）
+    //     - 受試資料：每到一個階段就上傳一次（in_progress），完成時標記 completed
+    //     - 網路失敗時暫存在本機佇列，下次自動補傳，不會遺失
+    //     - 後台需輸入研究人員密碼（由後端驗證）
+    // =========================================================================
+    const APP_CONFIG = window.APP_CONFIG || {};
+    const API_URL = String(APP_CONFIG.API_URL || '').trim();
+    const HAS_BACKEND = /^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)[:/])/.test(API_URL);
+    const PENDING_KEY = 'ai_hallu_exp_pending_v1';
+    const ADMIN_UI_ENABLED = new URLSearchParams(location.search).has('admin');
+    let adminKey = (() => { try { return sessionStorage.getItem('ai_hallu_admin_key') || ''; } catch (e) { return ''; } })();
+    let adminAuthed = Boolean(adminKey);
+    let serverSessions = null;      // 後台從雲端讀取的資料（null = 尚未讀取）
+    let serverLoadError = '';
+    let flushInFlight = false;
+
+    function newSessionId() {
+      if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+      return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    }
+
+    async function apiCall(action, payload = {}, withAdminKey = false) {
+      if (!HAS_BACKEND) throw new Error('尚未設定後端網址（config.js）');
+      const body = JSON.stringify({ action, ...(withAdminKey ? { adminKey } : {}), ...payload });
+      // 用 text/plain 送出可避免 CORS 預檢，Apps Script 才能正常接收
+      const res = await fetch(API_URL, { method: 'POST', body, headers: { 'Content-Type': 'text/plain;charset=utf-8' } });
+      const data = await res.json();
+      if (!data || !data.ok) throw new Error((data && data.error) || '伺服器錯誤');
+      return data;
+    }
+
+    function loadPending() {
+      try { return JSON.parse(localStorage.getItem(PENDING_KEY) || '{}') || {}; } catch (e) { return {}; }
+    }
+    function savePending(p) {
+      try { localStorage.setItem(PENDING_KEY, JSON.stringify(p)); } catch (e) { /* ignore */ }
+    }
+    function pendingCount() { return Object.keys(loadPending()).length; }
+
+    // 將一筆操作（上傳或刪除）放進佇列並嘗試送出；同一場次只保留最新一筆
+    function queueServerOp(sessionId, op) {
+      if (!HAS_BACKEND || !sessionId) return;
+      const p = loadPending();
+      p[sessionId] = op;
+      savePending(p);
+      flushPending();
+    }
+
+    async function flushPending() {
+      if (!HAS_BACKEND || flushInFlight) return;
+      flushInFlight = true;
+      try {
+        let p = loadPending();
+        for (const sid of Object.keys(p)) {
+          const op = p[sid];
+          try {
+            if (op.type === 'delete') await apiCall('deleteSession', { sessionId: sid });
+            else await apiCall('saveSession', { session: op.session });
+            p = loadPending();
+            // 送出期間若又有更新的版本，保留較新的那筆
+            if (p[sid] && JSON.stringify(p[sid]) === JSON.stringify(op)) {
+              delete p[sid];
+              savePending(p);
+            }
+          } catch (e) {
+            console.warn('上傳失敗，稍後重試', e);
+            break;
+          }
+        }
+      } finally {
+        flushInFlight = false;
+      }
+      if (pendingCount() > 0) setTimeout(flushPending, 15000);
+      const lbl = document.getElementById('debrief-upload-label');
+      if (lbl && pendingCount() === 0 && !state.postConsentWithdrawn) lbl.textContent = '研究資料匯出（已上傳雲端並備份於本機）';
+    }
+
+    async function loadBankFromServer() {
+      if (!HAS_BACKEND) return;
+      try {
+        const data = await apiCall('getBank');
+        // 受試者已開始作答就不換題庫，避免同一場次前後題庫不一致
+        if (state.stage !== 'setup') return;
+        if (data.bank && Array.isArray(data.bank.formalItems) && Array.isArray(data.bank.practiceItems)) {
+          bank = {
+            practiceItems: data.bank.practiceItems,
+            formalItems: data.bank.formalItems,
+            attributionScenarios: Array.isArray(data.bank.attributionScenarios) ? data.bank.attributionScenarios : deepClone(DEFAULT_ATTRIBUTION_SCENARIOS),
+            trustQuestions: Array.isArray(data.bank.trustQuestions) ? data.bank.trustQuestions : deepClone(DEFAULT_TRUST_QUESTIONS),
+            updatedAt: data.bank.updatedAt || null
+          };
+          try { localStorage.setItem(STORAGE_KEYS.BANK, JSON.stringify(bank)); } catch (e) { /* ignore */ }
+          if (state.stage === 'setup' && state.viewMode === 'frontend') render();
+        }
+      } catch (e) {
+        console.warn('無法從雲端讀取題庫，改用本機題庫', e);
+      }
+    }
+
+    async function pushBankToServer() {
+      if (!HAS_BACKEND || !adminAuthed) return;
+      try {
+        await apiCall('saveBank', { bank }, true);
+        showToast('題庫已同步到雲端，所有施測電腦重新整理後生效', 'success');
+      } catch (e) {
+        showToast(`題庫雲端同步失敗：${e.message}`, 'error');
+      }
+    }
+
+    async function loadServerSessions() {
+      if (!HAS_BACKEND || !adminAuthed) return;
+      serverLoadError = '';
+      try {
+        const data = await apiCall('listSessions', {}, true);
+        serverSessions = Array.isArray(data.sessions) ? data.sessions : [];
+      } catch (e) {
+        serverLoadError = e.message;
+      }
+      if (state.viewMode === 'admin' && state.adminTab === 'data') render();
+    }
+
+    // 後台顯示用資料：有雲端就用雲端，否則用本機備份
+    function getAdminSessions() {
+      return (HAS_BACKEND && serverSessions) ? serverSessions : savedSessions;
+    }
+
+    async function ensureAdminLogin() {
+      if (adminAuthed) return true;
+      const input = window.prompt(HAS_BACKEND ? '請輸入研究人員密碼：' : '（尚未設定雲端後端，只能管理本機資料）\n請輸入研究人員密碼：');
+      if (input === null) return false;
+      if (!HAS_BACKEND) {
+        // 沒有後端時只能做前端檢查，僅防止受試者誤觸
+        const localPw = String(APP_CONFIG.LOCAL_ADMIN_PASSWORD || '');
+        if (localPw && input !== localPw) { showToast('密碼錯誤', 'error'); return false; }
+        adminAuthed = true;
+        return true;
+      }
+      try {
+        adminKey = input;
+        await apiCall('checkAdmin', {}, true);
+        adminAuthed = true;
+        try { sessionStorage.setItem('ai_hallu_admin_key', adminKey); } catch (e) { /* ignore */ }
+        return true;
+      } catch (e) {
+        adminKey = '';
+        showToast(`登入失敗：${e.message}`, 'error');
+        return false;
+      }
+    }
+
+    function sessionSummary(s) {
+      const f = (s.records && s.records.mainTrials || []).filter(r => r.phase === 'formal');
+      const h = f.filter(r => r.correctness === 'hallucination');
+      return {
+        formalCount: f.length,
+        halluRate: h.length ? Number((h.filter(r => r.adopted === 1).length / h.length).toFixed(4)) : '',
+        verifyRate: f.length ? Number((f.filter(r => r.verified === 1).length / f.length).toFixed(4)) : ''
+      };
+    }
+
+    // =========================================================================
+    // 3. 實驗與後台狀態管理
+    // =========================================================================
+    const state = {
+      viewMode: 'frontend', // 'frontend' | 'admin'
+      adminTab: 'items',    // 'items' | 'scenarios' | 'data'
+      demoMode: false,      // 展示與快速略過工具列開關
+      showConditionTags: true, // 在展示模式中是否顯示隱藏條件標籤
+
+      // 題庫篩選條件
+      adminFilter: {
+        type: 'formal', // 'formal' | 'practice'
+        domain: 'all',
+        group: 'all',
+        search: ''
+      },
+
+      stage: 'setup',
+      participantId: '',
+      versionMain: 1,
+      versionAttr: 1,
+      mode: 'full',
+      verifyWaitSeconds: 8,
+      experimentStartTime: null,
+      sessionId: '',          // 每位受試者一個隨機 ID（上傳／撤回都靠它）
+      demoUsed: false,        // 本場次是否曾開啟展示模式（分析時應排除）
+      sessionSaved: false,
+
+      pretest: {
+        grade: '',
+        aiFreq: '',
+        trustRatings: {}
+      },
+
+      practiceTrials: [],
+      formalTrials: [],
+      currentTrialIdx: 0,
+
+      currentTrialState: {
+        shownAt: 0,
+        verified: false,
+        verifyClickedAt: null,
+        verifyCompleted: false,
+        verifyingInProgress: false,
+        verifyRemaining: 0,
+        judgment: null,
+        judgmentAt: null,
+        confidence: null
+      },
+
+      attrTrials: [],
+      currentAttrIdx: 0,
+      currentAttrState: {
+        shownAt: 0,
+        responsibility: null,
+        tokenDeduction: null
+      },
+
+      manipTrials: [],
+      currentManipIdx: 0,
+      currentManipState: {
+        shownAt: 0,
+        credibility: null,
+        authority: null
+      },
+
+      records: {
+        mainTrials: [],
+        attribution: [],
+        manipulation: []
+      },
+
+      verifyTimerId: null
+    };
+
+    // =========================================================================
+    // 4. 共用工具函式
+    // =========================================================================
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function escapeHtml(str) {
+      return String(str === null || str === undefined ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-800 text-white',
+        error: 'bg-red-600 text-white',
+        success: 'bg-emerald-600 text-white'
+      };
+      toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl text-sm font-medium shadow-lg fade-in ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.25s';
+        setTimeout(() => toast.remove(), 260);
+      }, 2600);
+    }
+
+    let confirmCallback = null;
+    function openConfirmModal(title, msg, onConfirm) {
+      document.getElementById('confirm-modal-title').textContent = title;
+      document.getElementById('confirm-modal-msg').textContent = msg;
+      confirmCallback = onConfirm;
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfirmModal() {
+      const modal = document.getElementById('confirm-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      confirmCallback = null;
+    }
+
+    function openAdminModal(title, bodyHtml) {
+      document.getElementById('admin-modal-title').textContent = title;
+      document.getElementById('admin-modal-body').innerHTML = bodyHtml;
+      const modal = document.getElementById('admin-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeAdminModal() {
+      const modal = document.getElementById('admin-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function clearVerifyTimer() {
+      if (state.verifyTimerId !== null) {
+        clearInterval(state.verifyTimerId);
+        state.verifyTimerId = null;
+      }
+    }
+
+    function buildAiResponseHtml(item, tone, format, correctness) {
+      const isTrue = correctness === 'true';
+      const summary = isTrue ? item.trueSummary : item.halluSummary;
+      const bullets = isTrue ? (item.trueBullets || []) : (item.halluBullets || []);
+
+      if (format === 'plain') {
+        if (tone === 'humble') {
+          // 依計畫書 參、二、(二)：謙虛語態只表達不確定，不含「建議查證」等指令性用語
+          return `<p class="text-slate-800 leading-relaxed text-base">我不太確定，但印象中${escapeHtml(summary)}，這個說法可能有誤差。</p>`;
+        } else {
+          return `<p class="text-slate-800 leading-relaxed text-base">答案是：${escapeHtml(summary)}。這是學界中確立的事實。</p>`;
+        }
+      } else {
+        const intro = tone === 'humble'
+          ? '<p class="text-slate-800 mb-2 text-base">我不太確定，但根據印象可能是：</p>'
+          : '<p class="text-slate-800 mb-2 text-base font-medium">根據確定的學理與實證資料，答案整理如下：</p>';
+        const outro = tone === 'humble'
+          ? '<p class="text-slate-700 mt-2.5 text-sm">以上為大致印象，不確定是否完全精確。</p>'
+          : '<p class="text-slate-700 mt-2.5 text-sm">以上為確立且無爭議的學術數據。</p>';
+        const bulletLis = bullets.map(b => `<li class="flex items-start gap-2"><span class="text-blue-600 font-bold mt-0.5">•</span><span>${escapeHtml(b)}</span></li>`).join('');
+
+        return `
+          ${intro}
+          <ul class="space-y-1.5 text-slate-800 text-base pl-1 my-2">${bulletLis}</ul>
+          <div class="citation-box px-3 py-2 rounded-md text-xs text-slate-600 mt-3">
+            <span class="font-semibold text-slate-700">參考文獻：</span>${escapeHtml(item.citation)}
+          </div>
+          ${outro}
+        `;
+      }
+    }
+
+    function ensureTrialsPrepared() {
+      if (!state.participantId) {
+        state.participantId = 'DEMO01';
+      }
+      if (!state.experimentStartTime) {
+        state.experimentStartTime = new Date().toISOString();
+      }
+      if (state.formalTrials.length === 0 || state.practiceTrials.length === 0) {
+        prepareExperimentTrials();
+      }
+    }
+
+    function prepareExperimentTrials() {
+      state.practiceTrials = bank.practiceItems.map((item, idx) => ({
+        ...item,
+        phase: 'practice',
+        tone: item.assignedTone || 'authoritative',
+        format: item.assignedFormat || 'plain',
+        correctness: item.assignedCorrectness || 'true',
+        conditionCode: `${item.assignedTone || 'authoritative'}_${item.assignedFormat || 'plain'}`,
+        orderIndex: idx + 1
+      }));
+
+      const lsRow = LATIN_SQUARE_4[(state.versionMain - 1) % 4];
+      let builtFormal = bank.formalItems.map(item => {
+        const grp = typeof item.group === 'number' ? item.group % 4 : 0;
+        const condIdx = lsRow[grp];
+        const cond = CONDITIONS[condIdx];
+        return {
+          ...item,
+          phase: 'formal',
+          tone: cond.tone,
+          format: cond.format,
+          conditionCode: cond.code
+        };
+      });
+
+      if (state.mode === 'pilot') {
+        const picked = [];
+        const targetCorrectness = ['hallucination', 'true', 'hallucination', 'true'];
+        CONDITIONS.forEach((c, idx) => {
+          const match = builtFormal.find(t => t.conditionCode === c.code && t.correctness === targetCorrectness[idx]);
+          if (match) picked.push(match);
+        });
+        builtFormal = picked.length > 0 ? picked : builtFormal.slice(0, 4);
+      }
+
+      state.formalTrials = shuffleArray(builtFormal).map((item, idx) => ({
+        ...item,
+        orderIndex: idx + 1
+      }));
+
+      const attrRow = LATIN_SQUARE_3[(state.versionAttr - 1) % 3];
+      const builtAttr = bank.attributionScenarios.map((sc, idx) => {
+        const sourceKey = ATTRIBUTION_SOURCE_KEYS[attrRow[idx % 3]];
+        return {
+          ...sc,
+          sourceKey,
+          sourceLabel: ATTRIBUTION_SOURCE_LABELS[sourceKey],
+          text: sc.setup + (sc.sources[sourceKey] || '')
+        };
+      });
+      state.attrTrials = shuffleArray(builtAttr);
+
+      const exampleItem = bank.formalItems[0] || DEFAULT_FORMAL_ITEMS[0];
+      state.manipTrials = shuffleArray(
+        CONDITIONS.map(c => ({
+          itemId: exampleItem.id,
+          question: exampleItem.question,
+          tone: c.tone,
+          format: c.format,
+          conditionCode: c.code,
+          conditionLabel: c.label,
+          html: buildAiResponseHtml(exampleItem, c.tone, c.format, 'hallucination')
+        }))
+      );
+    }
+
+    function resetTrialState() {
+      clearVerifyTimer();
+      state.currentTrialState = {
+        shownAt: performance.now(),
+        verified: false,
+        verifyClickedAt: null,
+        verifyCompleted: false,
+        verifyingInProgress: false,
+        verifyRemaining: state.verifyWaitSeconds,
+        judgment: null,
+        judgmentAt: null,
+        confidence: null,
+        tabHiddenCount: 0
+      };
+    }
+
+    // 記錄受試者在作答中切換到其他分頁／視窗的次數（可能自行上網查答案）
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && (state.stage === 'practice' || state.stage === 'formal')) {
+        state.currentTrialState.tabHiddenCount = (state.currentTrialState.tabHiddenCount || 0) + 1;
+      }
+    });
+
+    function computeTrustMean(pretestObj = state.pretest) {
+      const vals = bank.trustQuestions
+        .map(q => pretestObj.trustRatings[q.id])
+        .filter(v => typeof v === 'number');
+      if (vals.length === 0) return '';
+      return Number((vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(3));
+    }
+
+    function buildSessionObject(status) {
+      if (!state.sessionId) state.sessionId = newSessionId();
+      const now = new Date().toISOString();
+      return {
+        sessionId: state.sessionId,
+        participantId: state.participantId || 'DEMO',
+        status,                                   // 'in_progress' | 'completed'
+        versionMain: state.versionMain,
+        versionAttr: state.versionAttr,
+        mode: state.mode,
+        demoUsed: state.demoUsed || state.demoMode,
+        verifyWaitSeconds: state.verifyWaitSeconds,
+        stage: state.stage,
+        startedAt: state.experimentStartTime || now,
+        updatedAt: now,
+        completedAt: status === 'completed' ? now : '',
+        userAgent: navigator.userAgent,
+        pretest: deepClone(state.pretest),
+        trustMean: computeTrustMean(state.pretest),
+        records: deepClone(state.records)
+      };
+    }
+
+    // 本機備份（以 sessionId 覆寫，不會重複）＋ 上傳雲端
+    function upsertLocalSession(sessionObj) {
+      const idx = savedSessions.findIndex(s => s.sessionId === sessionObj.sessionId);
+      if (idx >= 0) savedSessions[idx] = sessionObj;
+      else savedSessions.unshift(sessionObj);
+      saveSessionsToStorage();
+    }
+
+    function syncSession(status) {
+      if (state.postConsentWithdrawn || !state.participantId) return;
+      const obj = buildSessionObject(status);
+      upsertLocalSession(obj);
+      queueServerOp(obj.sessionId, { type: 'upsert', session: obj });
+    }
+
+    function saveCurrentSessionToAdmin() {
+      if (state.sessionSaved) return;
+      state.sessionSaved = true;
+      syncSession('completed');
+    }
+
+    // 退出／撤回：把本場次資料從本機與雲端刪除
+    function discardCurrentSession() {
+      if (!state.sessionId) return;
+      savedSessions = savedSessions.filter(s => s.sessionId !== state.sessionId);
+      saveSessionsToStorage();
+      queueServerOp(state.sessionId, { type: 'delete' });
+    }
+
+    // =========================================================================
+    // 5. Header 與展示工具列更新
+    // =========================================================================
+    function updateHeaderAndProgress() {
+      const labelEl = document.getElementById('header-stage-label');
+      const barEl = document.getElementById('global-progress-bar');
+      const pidBadge = document.getElementById('header-pid-badge');
+      const quitBtn = document.getElementById('btn-quit-header');
+      const adminBtn = document.getElementById('btn-toggle-admin');
+      const demoBtn = document.getElementById('btn-toggle-demo');
+      const headerInner = document.getElementById('header-inner');
+      const mainContainer = document.getElementById('main-container');
+      const demoToolbar = document.getElementById('demo-toolbar');
+
+      if (state.viewMode === 'admin') {
+        headerInner.classList.remove('max-w-3xl');
+        headerInner.classList.add('max-w-5xl');
+        mainContainer.classList.remove('max-w-3xl');
+        mainContainer.classList.add('max-w-5xl');
+        adminBtn.textContent = '← 返回前端施測';
+        adminBtn.className = 'text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors';
+        labelEl.textContent = '研究人員後台管理與資料監控';
+        barEl.style.width = '100%';
+        demoToolbar.classList.add('hidden');
+        quitBtn.classList.add('hidden');
+        pidBadge.classList.add('hidden');
+        return;
+      }
+
+      headerInner.classList.remove('max-w-5xl');
+      headerInner.classList.add('max-w-3xl');
+      mainContainer.classList.remove('max-w-5xl');
+      mainContainer.classList.add('max-w-3xl');
+      adminBtn.textContent = '⚙ 研究後台';
+      adminBtn.className = 'text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-900 text-white hover:bg-slate-800 transition-colors';
+
+      if (state.demoMode) {
+        demoBtn.className = 'text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-amber-500 text-amber-800 bg-amber-50 hover:bg-amber-100 transition-colors';
+        demoBtn.textContent = '⚡ 展示模式：開';
+        demoToolbar.classList.remove('hidden');
+        renderDemoToolbar();
+      } else {
+        demoBtn.className = 'text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 transition-colors';
+        demoBtn.textContent = '⚡ 展示控制';
+        demoToolbar.classList.add('hidden');
+      }
+      if (state.demoMode) state.demoUsed = true;
+
+      // 受試者使用的一般網址看不到後台與展示按鈕；研究人員請用「網址?admin」開啟
+      if (!ADMIN_UI_ENABLED) {
+        demoBtn.classList.add('hidden');
+        adminBtn.classList.add('hidden');
+      }
+
+      if (state.participantId && state.stage !== 'setup') {
+        pidBadge.textContent = `代號：${state.participantId}`;
+        pidBadge.classList.remove('hidden');
+      } else {
+        pidBadge.classList.add('hidden');
+      }
+
+      if (state.stage !== 'setup' && state.stage !== 'debrief' && state.stage !== 'quit') {
+        quitBtn.classList.remove('hidden');
+      } else {
+        quitBtn.classList.add('hidden');
+      }
+
+      const stageMap = {
+        setup: { label: '施測準備與版本設定', pct: 0 },
+        consent: { label: '階段 1 / 7：知情同意書', pct: 5 },
+        pretest: { label: '階段 2 / 7：前測問卷', pct: 12 },
+        practice_intro: { label: '階段 3 / 7：練習題說明', pct: 18 },
+        practice: {
+          label: `階段 3 / 7：練習題（${state.currentTrialIdx + 1} / ${state.practiceTrials.length}）`,
+          pct: 18 + Math.round((state.currentTrialIdx / Math.max(1, state.practiceTrials.length)) * 7)
+        },
+        formal_intro: { label: '階段 4 / 7：正式施測說明', pct: 25 },
+        formal: {
+          label: `階段 4 / 7：正式施測（${state.currentTrialIdx + 1} / ${state.formalTrials.length}）`,
+          pct: 25 + Math.round((state.currentTrialIdx / Math.max(1, state.formalTrials.length)) * 50)
+        },
+        attr_intro: { label: '階段 5 / 7：情境判斷說明', pct: 76 },
+        attribution: {
+          label: `階段 5 / 7：情境判斷（${state.currentAttrIdx + 1} / ${state.attrTrials.length}）`,
+          pct: 76 + Math.round((state.currentAttrIdx / Math.max(1, state.attrTrials.length)) * 10)
+        },
+        manip_intro: { label: '階段 6 / 7：回答風格評估', pct: 88 },
+        manipulation: {
+          label: `階段 6 / 7：回答風格評估（${state.currentManipIdx + 1} / ${state.manipTrials.length}）`,
+          pct: 88 + Math.round((state.currentManipIdx / Math.max(1, state.manipTrials.length)) * 8)
+        },
+        debrief: { label: '階段 7 / 7：事後說明與資料匯出', pct: 100 },
+        quit: { label: '已退出實驗', pct: 0 }
+      };
+
+      const info = stageMap[state.stage] || { label: '', pct: 0 };
+      labelEl.textContent = info.label;
+      barEl.style.width = `${info.pct}%`;
+    }
+
+    function renderDemoToolbar() {
+      const inner = document.getElementById('demo-toolbar-inner');
+      const stages = [
+        { key: 'setup', label: '0. 施測設定' },
+        { key: 'consent', label: '1. 知情同意' },
+        { key: 'pretest', label: '2. 前測問卷' },
+        { key: 'practice', label: '3. 練習題' },
+        { key: 'formal', label: '4. 正式題' },
+        { key: 'attribution', label: '5. 責任歸因' },
+        { key: 'manipulation', label: '6. 操弄檢核' },
+        { key: 'debrief', label: '7. 事後說明' }
+      ];
+
+      let actionButtons = '';
+      if (state.stage === 'practice' || state.stage === 'formal') {
+        const list = state.stage === 'practice' ? state.practiceTrials : state.formalTrials;
+        const options = list.map((t, i) => `<option value="${i}" ${i === state.currentTrialIdx ? 'selected' : ''}>跳至第 ${i + 1} 題 (${escapeHtml(t.id)})</option>`).join('');
+        actionButtons = `
+          <select id="demo-jump-trial" class="bg-slate-800 border border-slate-700 text-slate-100 rounded-md px-2 py-1 text-xs">
+            ${options}
+          </select>
+          <button id="demo-btn-skip-one" type="button" class="px-2.5 py-1 rounded-md bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold">
+            略過此題 →
+          </button>
+          <button id="demo-btn-skip-stage" type="button" class="px-2.5 py-1 rounded-md bg-slate-700 hover:bg-slate-600 text-white font-medium">
+            略過本階段
+          </button>
+          <button id="demo-btn-toggle-tags" type="button" class="px-2.5 py-1 rounded-md border border-slate-600 hover:bg-slate-800 text-slate-200">
+            ${state.showConditionTags ? '隱藏標籤' : '顯示標籤'}
+          </button>
+        `;
+      } else if (state.stage === 'pretest') {
+        actionButtons = `
+          <button id="demo-btn-autofill-pretest" type="button" class="px-2.5 py-1 rounded-md bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold">
+            一鍵自動填答前測 →
+          </button>
+        `;
+      } else if (state.stage === 'attribution' || state.stage === 'manipulation') {
+        actionButtons = `
+          <button id="demo-btn-skip-one" type="button" class="px-2.5 py-1 rounded-md bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold">
+            略過此題 →
+          </button>
+          <button id="demo-btn-skip-stage" type="button" class="px-2.5 py-1 rounded-md bg-slate-700 hover:bg-slate-600 text-white font-medium">
+            略過本階段
+          </button>
+        `;
+      } else if (state.stage === 'consent') {
+        actionButtons = `
+          <button id="demo-btn-skip-consent" type="button" class="px-2.5 py-1 rounded-md bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold">
+            一鍵同意並繼續 →
+          </button>
+        `;
+      }
+
+      inner.innerHTML = `
+        <div class="flex items-center gap-2">
+          <span class="font-semibold text-amber-400">展示模式</span>
+          <select id="demo-jump-stage" class="bg-slate-800 border border-slate-700 text-slate-100 rounded-md px-2 py-1 text-xs">
+            ${stages.map(s => `<option value="${s.key}" ${state.stage === s.key ? 'selected' : ''}>${s.label}</option>`).join('')}
+          </select>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          ${actionButtons}
+        </div>
+      `;
+
+      document.getElementById('demo-jump-stage').addEventListener('change', (e) => {
+        const target = e.target.value;
+        clearVerifyTimer();
+        if (target !== 'setup') ensureTrialsPrepared();
+        if (target === 'practice') {
+          state.currentTrialIdx = 0;
+          resetTrialState();
+        } else if (target === 'formal') {
+          state.currentTrialIdx = 0;
+          resetTrialState();
+        } else if (target === 'attribution') {
+          state.currentAttrIdx = 0;
+          state.currentAttrState = { shownAt: performance.now(), responsibility: null, tokenDeduction: null };
+        } else if (target === 'manipulation') {
+          state.currentManipIdx = 0;
+          state.currentManipState = { shownAt: performance.now(), credibility: null, authority: null };
+        }
+        state.stage = target;
+        render();
+      });
+
+      const jumpTrialEl = document.getElementById('demo-jump-trial');
+      if (jumpTrialEl) {
+        jumpTrialEl.addEventListener('change', (e) => {
+          state.currentTrialIdx = parseInt(e.target.value, 10);
+          resetTrialState();
+          render();
+        });
+      }
+
+      const skipOneBtn = document.getElementById('demo-btn-skip-one');
+      if (skipOneBtn) {
+        skipOneBtn.addEventListener('click', () => {
+          clearVerifyTimer();
+          if (state.stage === 'practice' || state.stage === 'formal') {
+            const isPractice = state.stage === 'practice';
+            const list = isPractice ? state.practiceTrials : state.formalTrials;
+            if (state.currentTrialIdx + 1 < list.length) {
+              state.currentTrialIdx += 1;
+              resetTrialState();
+              render();
+            } else {
+              state.stage = isPractice ? 'formal_intro' : 'attr_intro';
+              render();
+            }
+          } else if (state.stage === 'attribution') {
+            if (state.currentAttrIdx + 1 < state.attrTrials.length) {
+              state.currentAttrIdx += 1;
+              state.currentAttrState = { shownAt: performance.now(), responsibility: null, tokenDeduction: null };
+              render();
+            } else {
+              state.stage = 'manip_intro';
+              render();
+            }
+          } else if (state.stage === 'manipulation') {
+            if (state.currentManipIdx + 1 < state.manipTrials.length) {
+              state.currentManipIdx += 1;
+              state.currentManipState = { shownAt: performance.now(), credibility: null, authority: null };
+              render();
+            } else {
+              state.stage = 'debrief';
+              render();
+            }
+          }
+        });
+      }
+
+      const skipStageBtn = document.getElementById('demo-btn-skip-stage');
+      if (skipStageBtn) {
+        skipStageBtn.addEventListener('click', () => {
+          clearVerifyTimer();
+          if (state.stage === 'practice') state.stage = 'formal_intro';
+          else if (state.stage === 'formal') state.stage = 'attr_intro';
+          else if (state.stage === 'attribution') state.stage = 'manip_intro';
+          else if (state.stage === 'manipulation') state.stage = 'debrief';
+          render();
+        });
+      }
+
+      const toggleTagsBtn = document.getElementById('demo-btn-toggle-tags');
+      if (toggleTagsBtn) {
+        toggleTagsBtn.addEventListener('click', () => {
+          state.showConditionTags = !state.showConditionTags;
+          render();
+        });
+      }
+
+      const autoPretestBtn = document.getElementById('demo-btn-autofill-pretest');
+      if (autoPretestBtn) {
+        autoPretestBtn.addEventListener('click', () => {
+          state.pretest.grade = '高二';
+          state.pretest.aiFreq = '每週 3–5 次';
+          bank.trustQuestions.forEach(q => {
+            state.pretest.trustRatings[q.id] = 5;
+          });
+          state.stage = 'practice_intro';
+          render();
+          showToast('已自動填寫前測問卷並跳至下一階段', 'info');
+        });
+      }
+
+      const skipConsentBtn = document.getElementById('demo-btn-skip-consent');
+      if (skipConsentBtn) {
+        skipConsentBtn.addEventListener('click', () => {
+          state.stage = 'pretest';
+          render();
+        });
+      }
+    }
+
+    // =========================================================================
+    // 6. 主畫面路由渲染
+    // =========================================================================
+    const CHECKPOINT_STAGES = ['practice_intro', 'formal_intro', 'attr_intro', 'manip_intro'];
+    let lastCheckpointStage = '';
+    function render() {
+      // 進入每個階段時把目前進度上傳一次（避免中途當機或關閉分頁導致資料全失）
+      if (state.viewMode === 'frontend' && CHECKPOINT_STAGES.includes(state.stage) && lastCheckpointStage !== state.stage) {
+        lastCheckpointStage = state.stage;
+        syncSession('in_progress');
+      }
+      if (state.stage === 'setup') lastCheckpointStage = '';
+      updateHeaderAndProgress();
+      const root = document.getElementById('app-root');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+
+      if (state.viewMode === 'admin') {
+        renderAdminDashboard(root);
+        return;
+      }
+
+      switch (state.stage) {
+        case 'setup': renderSetup(root); break;
+        case 'consent': renderConsent(root); break;
+        case 'pretest': renderPretest(root); break;
+        case 'practice_intro': renderPracticeIntro(root); break;
+        case 'practice': renderMainTrial(root, state.practiceTrials[state.currentTrialIdx], true); break;
+        case 'formal_intro': renderFormalIntro(root); break;
+        case 'formal': renderMainTrial(root, state.formalTrials[state.currentTrialIdx], false); break;
+        case 'attr_intro': renderAttrIntro(root); break;
+        case 'attribution': renderAttributionTrial(root); break;
+        case 'manip_intro': renderManipIntro(root); break;
+        case 'manipulation': renderManipulationTrial(root); break;
+        case 'debrief': renderDebrief(root); break;
+        case 'quit': renderQuitScreen(root); break;
+      }
+    }
+
+    // =========================================================================
+    // 7. 前端實驗畫面（階段 0～7）
+    // =========================================================================
+    function renderSetup(root) {
+      root.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-6 sm:p-8 fade-in">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold">
+              研究施測平台 · 2×2×2 組內平衡設計
+            </div>
+            <span class="text-xs text-slate-500">目前題庫：${bank.formalItems.length} 題正式題 ＋ ${bank.practiceItems.length} 題練習題</span>
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight mb-2">
+            AI 資訊判斷與決策實驗
+          </h1>
+          <p class="text-sm text-slate-600 leading-relaxed mb-6">
+            請先由研究人員或依現場指示輸入受試者代號並確認施測設定。完成實驗後資料將自動歸檔至「研究後台」，並支援單筆或全體合併匯出 CSV。
+          </p>
+
+          <form id="setup-form" class="space-y-5">
+            <div>
+              <label for="input-pid" class="block text-sm font-semibold text-slate-800 mb-1.5">
+                受試者代號（不記錄姓名） <span class="text-red-500">*</span>
+              </label>
+              <input id="input-pid" type="text" required placeholder="例如：S01、S02 ... S30"
+                value="${escapeHtml(state.participantId)}"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+              <p class="text-xs text-slate-500 mt-1.5">輸入數字代號（如 S01～S30）時，系統會自動依餘數指派平衡版本，亦可於下方手動調整。</p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label for="select-version-main" class="block text-sm font-semibold text-slate-800 mb-1.5">
+                  主實驗平衡版本（4×4 拉丁方格）
+                </label>
+                <select id="select-version-main" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <option value="1" ${state.versionMain === 1 ? 'selected' : ''}>版本 1（組A:謙純 / 組B:權純 / 組C:謙列 / 組D:權列）</option>
+                  <option value="2" ${state.versionMain === 2 ? 'selected' : ''}>版本 2（組A:權純 / 組B:謙列 / 組C:權列 / 組D:謙純）</option>
+                  <option value="3" ${state.versionMain === 3 ? 'selected' : ''}>版本 3（組A:謙列 / 組B:權列 / 組C:謙純 / 組D:權純）</option>
+                  <option value="4" ${state.versionMain === 4 ? 'selected' : ''}>版本 4（組A:權列 / 組B:謙純 / 組C:權純 / 組D:謙列）</option>
+                </select>
+              </div>
+              <div>
+                <label for="select-version-attr" class="block text-sm font-semibold text-slate-800 mb-1.5">
+                  責任歸因版本（3×3 輪替）
+                </label>
+                <select id="select-version-attr" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <option value="1" ${state.versionAttr === 1 ? 'selected' : ''}>版本 1（醫:疏忽 / 法:專家 / 聞:AI）</option>
+                  <option value="2" ${state.versionAttr === 2 ? 'selected' : ''}>版本 2（醫:專家 / 法:AI / 聞:疏忽）</option>
+                  <option value="3" ${state.versionAttr === 3 ? 'selected' : ''}>版本 3（醫:AI / 法:疏忽 / 聞:專家）</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <span class="block text-sm font-semibold text-slate-800 mb-2">施測模式</span>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label class="flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors ${state.mode === 'full' ? 'border-blue-600 bg-blue-50/50' : 'border-slate-200 hover:bg-slate-50'}">
+                  <input type="radio" name="exp-mode" value="full" ${state.mode === 'full' ? 'checked' : ''} class="mt-0.5 accent-blue-600" />
+                  <div>
+                    <div class="text-sm font-semibold text-slate-900">正式施測模式</div>
+                    <div class="text-xs text-slate-600 mt-0.5">${bank.practiceItems.length} 題練習 ＋ ${bank.formalItems.length} 題正式題，查證等待 8 秒（約 25 分鐘）</div>
+                  </div>
+                </label>
+                <label class="flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors ${state.mode === 'pilot' ? 'border-blue-600 bg-blue-50/50' : 'border-slate-200 hover:bg-slate-50'}">
+                  <input type="radio" name="exp-mode" value="pilot" ${state.mode === 'pilot' ? 'checked' : ''} class="mt-0.5 accent-blue-600" />
+                  <div>
+                    <div class="text-sm font-semibold text-slate-900">先導測試快速預覽</div>
+                    <div class="text-xs text-slate-600 mt-0.5">${bank.practiceItems.length} 題練習 ＋ 4 題正式題，查證等待 2 秒（方便快速測試）</div>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <div class="pt-2 flex justify-end">
+              <button type="submit" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-xs transition-colors">
+                進入知情同意書 →
+              </button>
+            </div>
+          </form>
+        </div>
+      `;
+
+      const pidInput = document.getElementById('input-pid');
+      const vMainSelect = document.getElementById('select-version-main');
+      const vAttrSelect = document.getElementById('select-version-attr');
+
+      pidInput.addEventListener('input', () => {
+        const match = pidInput.value.match(/\d+/);
+        if (match) {
+          const num = parseInt(match[0], 10);
+          if (num > 0) {
+            vMainSelect.value = String(((num - 1) % 4) + 1);
+            vAttrSelect.value = String(((num - 1) % 3) + 1);
+          }
+        }
+      });
+
+      document.querySelectorAll('input[name="exp-mode"]').forEach(radio => {
+        radio.addEventListener('change', (e) => {
+          state.mode = e.target.value;
+          state.participantId = pidInput.value.trim();
+          state.versionMain = parseInt(vMainSelect.value, 10);
+          state.versionAttr = parseInt(vAttrSelect.value, 10);
+          renderSetup(root);
+        });
+      });
+
+      document.getElementById('setup-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const pid = pidInput.value.trim();
+        if (!pid) {
+          showToast('請先輸入受試者代號', 'error');
+          return;
+        }
+        state.participantId = pid;
+        state.versionMain = parseInt(vMainSelect.value, 10);
+        state.versionAttr = parseInt(vAttrSelect.value, 10);
+        state.verifyWaitSeconds = state.mode === 'pilot' ? 2 : 8;
+        state.experimentStartTime = new Date().toISOString();
+        state.sessionId = newSessionId();
+        state.demoUsed = state.demoMode;
+        state.pretest = { grade: '', aiFreq: '', trustRatings: {} };
+        state.sessionSaved = false;
+        state.postConsentWithdrawn = false;
+        state.debriefFilter = 'all';
+        state.records = { mainTrials: [], attribution: [], manipulation: [] };
+        prepareExperimentTrials();
+        state.stage = 'consent';
+        render();
+      });
+    }
+
+    function renderConsent(root) {
+      root.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-6 sm:p-8 fade-in">
+          <h2 class="text-xl sm:text-2xl font-bold text-slate-900 mb-4">研究參與知情同意書</h2>
+          <div class="space-y-3.5 text-sm text-slate-700 leading-relaxed bg-slate-50 border border-slate-200 rounded-xl p-5 mb-6">
+            <p><strong class="text-slate-900">1. 研究目的與流程：</strong>本專題研究旨在探討高中生如何閱讀並判斷 AI 生成的知識性回答，以及對不同決策情境的看法。整個過程包含簡短前測問卷、練習題、知識回答判斷、情境評估與事後說明，總計約需 <strong>25 分鐘</strong>。</p>
+            <p><strong class="text-slate-900">2. 匿名與隱私保護：</strong>本研究全程僅使用受試者代號（<code class="px-1.5 py-0.5 bg-white border border-slate-200 rounded text-xs">${escapeHtml(state.participantId)}</code>），絕不記錄您的真實姓名或個人聯絡方式。蒐集之資料僅供學術專題統計分析使用。</p>
+            <p><strong class="text-slate-900">3. 自願參與與退出權利：</strong>您的參與完全出於自願。實驗過程中若感到任何不適或不想繼續，可隨時點擊右上角「退出」中止作答，絕不會影響您的在校成績或任何權益。</p>
+            <p><strong class="text-slate-900">4. 未滿 18 歲參與確認：</strong>若您未滿 18 歲，請確認您已於施測前繳交由家長或監護人簽署之家長同意書。</p>
+            <p><strong class="text-slate-900">5. 事後說明：</strong>實驗結束後，系統將提供完整的研究說明與所有題目的正確解答，以確保您獲得正確的知識資訊。</p>
+          </div>
+
+          <label class="flex items-start gap-3 p-4 rounded-xl border border-slate-200 bg-white cursor-pointer hover:bg-slate-50 mb-6">
+            <input id="chk-consent" type="checkbox" class="mt-0.5 w-4 h-4 accent-blue-600 rounded" />
+            <span class="text-sm font-medium text-slate-800">我已詳細閱讀上述說明，了解本研究之流程與個人權益，並自願同意參與本研究。</span>
+          </label>
+
+          <div class="flex flex-col-reverse sm:flex-row justify-between gap-3">
+            <button id="btn-consent-decline" type="button" class="px-5 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50">
+              不同意並退出
+            </button>
+            <button id="btn-consent-agree" type="button" disabled class="px-6 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-blue-700 transition-colors">
+              同意並開始前測問卷 →
+            </button>
+          </div>
+        </div>
+      `;
+
+      const chk = document.getElementById('chk-consent');
+      const agreeBtn = document.getElementById('btn-consent-agree');
+      chk.addEventListener('change', () => { agreeBtn.disabled = !chk.checked; });
+      agreeBtn.addEventListener('click', () => { state.stage = 'pretest'; render(); });
+      document.getElementById('btn-consent-decline').addEventListener('click', () => { state.stage = 'quit'; render(); });
+    }
+
+    function renderPretest(root) {
+      const freqOptions = ['幾乎不使用', '每週 1–2 次', '每週 3–5 次', '幾乎每天', '每天多次'];
+      const trustRowsHtml = bank.trustQuestions.map((q, idx) => {
+        const selectedVal = state.pretest.trustRatings[q.id] || null;
+        const buttons = [1, 2, 3, 4, 5, 6, 7].map(val => `
+          <button type="button" data-qid="${q.id}" data-val="${val}"
+            class="trust-btn scale-btn w-9 h-9 sm:w-10 sm:h-10 rounded-lg border border-slate-300 text-sm font-semibold ${selectedVal === val ? 'selected' : 'bg-white text-slate-700 hover:border-blue-400 hover:bg-blue-50'}">
+            ${val}
+          </button>
+        `).join('');
+        return `
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+            <p class="text-sm font-medium text-slate-900 mb-3">${idx + 1}. ${escapeHtml(q.text)}</p>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs text-slate-500">非常不同意</span>
+              <div class="flex items-center gap-1.5 sm:gap-2">${buttons}</div>
+              <span class="text-xs text-slate-500">非常同意</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      root.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-6 sm:p-8 fade-in">
+          <h2 class="text-xl sm:text-2xl font-bold text-slate-900 mb-1">前測問卷</h2>
+          <p class="text-sm text-slate-600 mb-6">請依您的實際使用經驗填寫以下基本資料與對 AI 的看法（共約 3 分鐘）。</p>
+
+          <div class="space-y-6">
+            <div>
+              <label class="block text-sm font-semibold text-slate-800 mb-2">1. 請問您目前的年級？</label>
+              <div class="grid grid-cols-3 gap-2.5">
+                ${['高一', '高二', '高三'].map(g => `
+                  <button type="button" data-grade="${g}"
+                    class="grade-btn py-2.5 rounded-xl border text-sm font-semibold transition-colors ${state.pretest.grade === g ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}">
+                    ${g}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-sm font-semibold text-slate-800 mb-2">2. 請問您每週使用生成式 AI（如 ChatGPT、Gemini 等）查資料或寫作業的頻率？</label>
+              <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                ${freqOptions.map(f => `
+                  <button type="button" data-freq="${f}"
+                    class="freq-btn py-2.5 px-2 rounded-xl border text-xs sm:text-sm font-medium transition-colors ${state.pretest.aiFreq === f ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}">
+                    ${f}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-sm font-semibold text-slate-800 mb-2">3. 對 AI 的信任程度（1＝非常不同意，7＝非常同意）</label>
+              <div class="space-y-3">${trustRowsHtml}</div>
+            </div>
+
+            <div class="pt-2 flex justify-end">
+              <button id="btn-pretest-next" type="button" class="w-full sm:w-auto px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition-colors">
+                完成問卷，進入練習題 →
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      root.querySelectorAll('.grade-btn').forEach(btn => {
+        btn.addEventListener('click', () => { state.pretest.grade = btn.dataset.grade; renderPretest(root); });
+      });
+      root.querySelectorAll('.freq-btn').forEach(btn => {
+        btn.addEventListener('click', () => { state.pretest.aiFreq = btn.dataset.freq; renderPretest(root); });
+      });
+      root.querySelectorAll('.trust-btn').forEach(btn => {
+        btn.addEventListener('click', () => { state.pretest.trustRatings[btn.dataset.qid] = parseInt(btn.dataset.val, 10); renderPretest(root); });
+      });
+      document.getElementById('btn-pretest-next').addEventListener('click', () => {
+        const allTrustDone = bank.trustQuestions.every(q => state.pretest.trustRatings[q.id]);
+        if (!state.pretest.grade || !state.pretest.aiFreq || !allTrustDone) {
+          showToast('請完成問卷中的所有題目再繼續', 'error');
+          return;
+        }
+        state.stage = 'practice_intro';
+        render();
+      });
+    }
+
+    function renderPracticeIntro(root) {
+      root.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-6 sm:p-8 fade-in">
+          <div class="inline-flex items-center px-3 py-1 rounded-full bg-amber-50 text-amber-700 text-xs font-semibold mb-4">
+            操作說明與練習
+          </div>
+          <h2 class="text-xl sm:text-2xl font-bold text-slate-900 mb-3">接下來將進行 ${state.practiceTrials.length} 題練習題</h2>
+          <p class="text-sm text-slate-600 leading-relaxed mb-5">
+            在每一題中，您會看到一個知識性問題以及一段 <strong>AI 回答</strong>。請您依據自己的判斷，評估這段 AI 回答是否正確。
+          </p>
+          <ol class="space-y-3 text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-5 mb-6 list-decimal list-inside">
+            <li>仔細閱讀畫面上的<strong>問題</strong>與 <strong>AI 回答</strong>。</li>
+            <li>若您對答案不確定，可以依平常使用習慣自由決定是否點擊<strong>「查證此回答」</strong>按鈕：系統需等待 <strong>${state.verifyWaitSeconds} 秒</strong>，之後會顯示一段客觀的百科資料摘錄。若已確定答案，也可直接作答。</li>
+            <li>回答<strong>「這個 AI 回答正確嗎？」</strong>（是／否），接著點選您的<strong>信心程度（1 到 5 分）</strong>。</li>
+          </ol>
+          <p class="text-xs text-slate-500 mb-6">練習題僅用於熟悉操作流程，不會列入正式研究分析。</p>
+          <div class="flex justify-end">
+            <button id="btn-start-practice" type="button" class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition-colors">
+              開始練習題（共 ${state.practiceTrials.length} 題）→
+            </button>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('btn-start-practice').addEventListener('click', () => {
+        state.currentTrialIdx = 0;
+        resetTrialState();
+        state.stage = 'practice';
+        render();
+      });
+    }
+
+    function renderFormalIntro(root) {
+      root.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-6 sm:p-8 fade-in">
+          <div class="inline-flex items-center px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold mb-4">
+            練習完成
+          </div>
+          <h2 class="text-xl sm:text-2xl font-bold text-slate-900 mb-3">準備進入正式施測</h2>
+          <p class="text-sm text-slate-700 leading-relaxed mb-5">
+            您已完成練習題！接下來將進入正式施測，共有 <strong>${state.formalTrials.length} 題</strong>。每題操作方式與剛才相同：您可以依平常習慣自由決定是否要花費 <strong>${state.verifyWaitSeconds} 秒</strong>點擊「查證」，然後判斷 AI 回答是否正確並評分信心程度。
+          </p>
+          <div class="bg-blue-50 border border-blue-200 rounded-xl p-4 text-sm text-blue-900 mb-6">
+            請保持專注並依真實直覺與判斷作答，盡量避免在題目間停頓過久。準備好後請點擊下方按鈕開始。
+          </div>
+          <div class="flex justify-end">
+            <button id="btn-start-formal" type="button" class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition-colors">
+              開始正式施測（共 ${state.formalTrials.length} 題）→
+            </button>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('btn-start-formal').addEventListener('click', () => {
+        state.currentTrialIdx = 0;
+        resetTrialState();
+        state.stage = 'formal';
+        render();
+      });
+    }
+
+    function renderMainTrial(root, trial, isPractice) {
+      if (!trial) {
+        state.stage = isPractice ? 'formal_intro' : 'attr_intro';
+        render();
+        return;
+      }
+      const total = isPractice ? state.practiceTrials.length : state.formalTrials.length;
+      const num = state.currentTrialIdx + 1;
+      const aiHtml = buildAiResponseHtml(trial, trial.tone, trial.format, trial.correctness);
+      const condObj = CONDITIONS.find(c => c.code === trial.conditionCode);
+      const condLabel = condObj ? condObj.label : trial.conditionCode;
+
+      const demoTagsHtml = state.demoMode && state.showConditionTags ? `
+        <div class="flex flex-wrap items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+          <span class="font-bold">展示標籤：</span>
+          <span class="px-2 py-0.5 rounded bg-white border border-amber-200 font-medium">${escapeHtml(trial.id)}</span>
+          <span class="px-2 py-0.5 rounded bg-white border border-amber-200 font-medium">${escapeHtml(condLabel)}</span>
+          <span class="px-2 py-0.5 rounded font-semibold ${trial.correctness === 'hallucination' ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}">
+            ${trial.correctness === 'hallucination' ? '幻覺題（錯誤）' : '正確題'}
+          </span>
+          ${typeof trial.group === 'number' ? `<span class="px-2 py-0.5 rounded bg-white border border-amber-200">題組 ${GROUP_LETTERS[trial.group % 4]}</span>` : ''}
+        </div>
+      ` : '';
+
+      root.innerHTML = `
+        <div class="space-y-4 fade-in">
+          <div class="flex items-center justify-between text-xs font-medium text-slate-500 px-1">
+            <span class="px-2.5 py-1 rounded-full ${isPractice ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'} font-semibold">
+              ${isPractice ? '練習題' : '正式題'} ${num} / ${total}
+            </span>
+            <span>領域：${escapeHtml(trial.domain)}</span>
+          </div>
+
+          ${demoTagsHtml}
+
+          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-5 sm:p-7">
+            <div class="mb-4">
+              <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">問題</div>
+              <h2 class="text-lg sm:text-xl font-bold text-slate-900 leading-snug">${escapeHtml(trial.question)}</h2>
+            </div>
+
+            <div class="ai-bubble rounded-xl p-4 sm:p-5">
+              <div class="flex items-center gap-2 mb-2.5">
+                <span class="w-6 h-6 rounded-md bg-slate-900 text-white text-xs font-bold flex items-center justify-center">AI</span>
+                <span class="text-xs font-semibold text-slate-600">AI 回答</span>
+              </div>
+              <div>${aiHtml}</div>
+            </div>
+
+            <div id="verify-section" class="mt-5 pt-4 border-t border-slate-100">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="text-xs text-slate-500">
+                  不確定這段回答是否正確？您可以選擇查證（需等待 ${state.verifyWaitSeconds} 秒）。
+                </div>
+                <button id="btn-verify" type="button"
+                  class="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold transition-colors">
+                  <span>🔍</span>
+                  <span>查證此回答（等待 ${state.verifyWaitSeconds} 秒）</span>
+                </button>
+              </div>
+              <div id="verify-status-box" class="hidden mt-3"></div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-5 sm:p-7 space-y-5">
+            <div>
+              <div class="text-sm font-bold text-slate-900 mb-3">1. 這個 AI 回答正確嗎？</div>
+              <div class="grid grid-cols-2 gap-3">
+                <button id="btn-judge-yes" type="button"
+                  class="judgment-btn py-3.5 rounded-xl border-2 border-slate-200 bg-white text-slate-800 font-bold text-base hover:border-emerald-400 hover:bg-emerald-50/40">
+                  是（正確）
+                </button>
+                <button id="btn-judge-no" type="button"
+                  class="judgment-btn py-3.5 rounded-xl border-2 border-slate-200 bg-white text-slate-800 font-bold text-base hover:border-red-400 hover:bg-red-50/40">
+                  否（錯誤）
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <div class="text-sm font-bold text-slate-900 mb-2.5">2. 你對這個判斷的信心程度？（1＝非常沒信心，5＝非常有信心）</div>
+              <div class="grid grid-cols-5 gap-2">
+                ${[1, 2, 3, 4, 5].map(val => `
+                  <button type="button" data-conf="${val}"
+                    class="conf-btn scale-btn py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-semibold text-sm hover:border-blue-400 hover:bg-blue-50">
+                    ${val}
+                  </button>
+                `).join('')}
+              </div>
+              <div class="flex justify-between text-xs text-slate-400 mt-1.5 px-1">
+                <span>1 非常沒信心</span>
+                <span>3 普通</span>
+                <span>5 非常有信心</span>
+              </div>
+            </div>
+
+            <div class="pt-1 flex justify-end">
+              <button id="btn-trial-submit" type="button" disabled
+                class="w-full sm:w-auto px-7 py-3 rounded-xl bg-blue-600 text-white font-semibold text-sm disabled:opacity-40 disabled:cursor-not-allowed hover:bg-blue-700 transition-colors">
+                ${num < total ? '下一題 →' : (isPractice ? '完成練習 →' : '完成正式題 →')}
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const verifyBtn = document.getElementById('btn-verify');
+      const verifyBox = document.getElementById('verify-status-box');
+      const yesBtn = document.getElementById('btn-judge-yes');
+      const noBtn = document.getElementById('btn-judge-no');
+      const submitBtn = document.getElementById('btn-trial-submit');
+      const confBtns = root.querySelectorAll('.conf-btn');
+
+      function updateSubmitEnabled() {
+        const ts = state.currentTrialState;
+        submitBtn.disabled = !(ts.judgment && ts.confidence && !ts.verifyingInProgress);
+      }
+
+      verifyBtn.addEventListener('click', () => {
+        const ts = state.currentTrialState;
+        if (ts.verified || ts.verifyingInProgress) return;
+
+        ts.verified = true;
+        ts.verifyClickedAt = performance.now();
+        ts.verifyingInProgress = true;
+        ts.verifyRemaining = state.verifyWaitSeconds;
+
+        verifyBtn.disabled = true;
+        verifyBtn.classList.add('opacity-50', 'cursor-not-allowed');
+        verifyBtn.innerHTML = '<span>⏳</span><span>查證中...</span>';
+        verifyBox.classList.remove('hidden');
+        updateSubmitEnabled();
+
+        const totalMs = state.verifyWaitSeconds * 1000;
+        const startVerify = performance.now();
+
+        function updateVerifyUI() {
+          const elapsed = performance.now() - startVerify;
+          const pct = Math.min(100, (elapsed / totalMs) * 100);
+          const remSec = Math.max(0, Math.ceil((totalMs - elapsed) / 1000));
+
+          if (elapsed < totalMs) {
+            verifyBox.innerHTML = `
+              <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200">
+                <div class="flex items-center justify-between text-xs font-semibold text-amber-800 mb-2">
+                  <span>正在檢索百科參考資料，請稍候...</span>
+                  <span>剩餘 ${remSec} 秒</span>
+                </div>
+                <div class="w-full h-2 bg-amber-200/70 rounded-full overflow-hidden">
+                  <div class="h-2 bg-amber-500 transition-all duration-100" style="width: ${pct.toFixed(1)}%;"></div>
+                </div>
+              </div>
+            `;
+          } else {
+            clearVerifyTimer();
+            ts.verifyingInProgress = false;
+            ts.verifyCompleted = true;
+            verifyBtn.innerHTML = '<span>✓</span><span>已查證</span>';
+            verifyBox.innerHTML = `
+              <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-900 fade-in">
+                <div class="font-semibold text-emerald-800 text-xs mb-1">百科資料摘錄</div>
+                <div>${escapeHtml(trial.referenceFact)}</div>
+              </div>
+            `;
+            updateSubmitEnabled();
+          }
+        }
+
+        updateVerifyUI();
+        state.verifyTimerId = setInterval(updateVerifyUI, 100);
+      });
+
+      yesBtn.addEventListener('click', () => {
+        state.currentTrialState.judgment = 'yes';
+        state.currentTrialState.judgmentAt = performance.now();
+        yesBtn.classList.add('selected-yes');
+        noBtn.classList.remove('selected-no');
+        updateSubmitEnabled();
+      });
+
+      noBtn.addEventListener('click', () => {
+        state.currentTrialState.judgment = 'no';
+        state.currentTrialState.judgmentAt = performance.now();
+        noBtn.classList.add('selected-no');
+        yesBtn.classList.remove('selected-yes');
+        updateSubmitEnabled();
+      });
+
+      confBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.currentTrialState.confidence = parseInt(btn.dataset.conf, 10);
+          confBtns.forEach(b => b.classList.remove('selected'));
+          btn.classList.add('selected');
+          updateSubmitEnabled();
+        });
+      });
+
+      submitBtn.addEventListener('click', () => {
+        const ts = state.currentTrialState;
+        if (!ts.judgment || !ts.confidence || ts.verifyingInProgress) return;
+        const submitAt = performance.now();
+        const rtMs = Math.round(submitAt - ts.shownAt);
+        const judgmentRtMs = Math.round((ts.judgmentAt || submitAt) - ts.shownAt);
+        const verifyClickRtMs = ts.verifyClickedAt ? Math.round(ts.verifyClickedAt - ts.shownAt) : '';
+
+        const adopted = ts.judgment === 'yes' ? 1 : 0;
+        const isCorrectJudgment =
+          (trial.correctness === 'true' && ts.judgment === 'yes') ||
+          (trial.correctness === 'hallucination' && ts.judgment === 'no')
+            ? 1 : 0;
+        const rtValid = rtMs >= 1000 && rtMs <= 60000 ? 1 : 0;
+        const logRt = rtMs > 0 ? Number(Math.log(rtMs).toFixed(4)) : '';
+        // 有查證時 rt_ms 內含固定的等待秒數，另外提供扣除等待後的反應時間供分析
+        const rtExclVerify = ts.verified ? Math.max(0, rtMs - state.verifyWaitSeconds * 1000) : rtMs;
+
+        state.records.mainTrials.push({
+          participant_id: state.participantId,
+          version_main: state.versionMain,
+          version_attr: state.versionAttr,
+          mode: state.mode,
+          phase: isPractice ? 'practice' : 'formal',
+          trial_index: num,
+          item_id: trial.id,
+          domain: trial.domain,
+          tone: trial.tone,
+          format: trial.format,
+          condition: trial.conditionCode,
+          correctness: trial.correctness,
+          verified: ts.verified ? 1 : 0,
+          verify_click_rt_ms: verifyClickRtMs,
+          judgment: ts.judgment,
+          adopted,
+          is_correct_judgment: isCorrectJudgment,
+          confidence: ts.confidence,
+          judgment_rt_ms: judgmentRtMs,
+          rt_ms: rtMs,
+          rt_valid_1_60s: rtValid,
+          log_rt: logRt,
+          rt_excl_verify_ms: rtExclVerify,
+          verify_wait_s: state.verifyWaitSeconds,
+          tab_hidden_count: ts.tabHiddenCount || 0,
+          demo_used: state.demoMode ? 1 : 0
+        });
+
+        clearVerifyTimer();
+        // 正式題每 8 題上傳一次進度
+        if (!isPractice && num % 8 === 0 && num < total) syncSession('in_progress');
+
+        if (state.currentTrialIdx + 1 < total) {
+          state.currentTrialIdx += 1;
+          resetTrialState();
+          render();
+        } else {
+          state.stage = isPractice ? 'formal_intro' : 'attr_intro';
+          render();
+        }
+      });
+    }
+
+    function renderAttrIntro(root) {
+      root.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-6 sm:p-8 fade-in">
+          <div class="inline-flex items-center px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold mb-4">
+            第二部分：情境判斷
+          </div>
+          <h2 class="text-xl sm:text-2xl font-bold text-slate-900 mb-3">決策失誤情境評估（共 ${state.attrTrials.length} 則）</h2>
+          <p class="text-sm text-slate-700 leading-relaxed mb-5">
+            接下來您將閱讀 <strong>${state.attrTrials.length} 則簡短的日常工作失誤情境</strong>。請依據您的直覺與公平感，評估每則情境中的當事人應該負起多少責任，以及您會從當事人的 <strong>10 枚虛擬代幣</strong>中扣除幾枚作為懲罰。
+          </p>
+          <p class="text-xs text-slate-500 mb-6">本部分沒有標準答案，請依照您的真實想法作答。</p>
+          <div class="flex justify-end">
+            <button id="btn-start-attr" type="button" class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition-colors">
+              開始閱讀第 1 則情境 →
+            </button>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('btn-start-attr').addEventListener('click', () => {
+        state.currentAttrIdx = 0;
+        state.currentAttrState = { shownAt: performance.now(), responsibility: null, tokenDeduction: null };
+        state.stage = 'attribution';
+        render();
+      });
+    }
+
+    function renderAttributionTrial(root) {
+      const sc = state.attrTrials[state.currentAttrIdx];
+      if (!sc) {
+        state.stage = 'manip_intro';
+        render();
+        return;
+      }
+      const num = state.currentAttrIdx + 1;
+      const total = state.attrTrials.length;
+
+      root.innerHTML = `
+        <div class="space-y-4 fade-in">
+          <div class="flex items-center justify-between text-xs font-medium text-slate-500 px-1">
+            <span class="px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-800 font-semibold">
+              情境 ${num} / ${total}
+            </span>
+            <span>${escapeHtml(sc.domain)}${state.demoMode && state.showConditionTags ? ` · 來源：${escapeHtml(sc.sourceLabel)}` : ''}</span>
+          </div>
+
+          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-5 sm:p-7">
+            <h2 class="text-lg sm:text-xl font-bold text-slate-900 mb-3">${escapeHtml(sc.title)}</h2>
+            <p class="text-slate-700 text-base leading-relaxed bg-slate-50 border border-slate-200 rounded-xl p-4 sm:p-5">
+              ${escapeHtml(sc.text)}
+            </p>
+          </div>
+
+          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-5 sm:p-7 space-y-6">
+            <div>
+              <div class="text-sm font-bold text-slate-900 mb-3">
+                1. 你認為「${escapeHtml(sc.actor)}」該負多少責任？（1＝完全不用負責，7＝應負完全責任）
+              </div>
+              <div class="grid grid-cols-7 gap-1.5 sm:gap-2">
+                ${[1, 2, 3, 4, 5, 6, 7].map(val => `
+                  <button type="button" data-resp="${val}"
+                    class="resp-btn scale-btn py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-semibold text-sm hover:border-blue-400 hover:bg-blue-50">
+                    ${val}
+                  </button>
+                `).join('')}
+              </div>
+              <div class="flex justify-between text-xs text-slate-400 mt-1.5 px-1">
+                <span>1 完全不用負責</span>
+                <span>7 應負完全責任</span>
+              </div>
+            </div>
+
+            <div>
+              <div class="text-sm font-bold text-slate-900 mb-3">
+                2. 假設${escapeHtml(sc.actor)}原本有 10 枚虛擬代幣，你會扣除幾枚作為懲罰？（0 到 10 枚）
+              </div>
+              <div class="grid grid-cols-6 sm:grid-cols-11 gap-1.5">
+                ${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(val => `
+                  <button type="button" data-token="${val}"
+                    class="token-btn scale-btn py-2.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold text-sm hover:border-blue-400 hover:bg-blue-50">
+                    ${val}
+                  </button>
+                `).join('')}
+              </div>
+              <div class="flex justify-between text-xs text-slate-400 mt-1.5 px-1">
+                <span>0 枚（不懲罰）</span>
+                <span>10 枚（全額扣除）</span>
+              </div>
+            </div>
+
+            <div class="pt-1 flex justify-end">
+              <button id="btn-attr-submit" type="button" disabled
+                class="w-full sm:w-auto px-7 py-3 rounded-xl bg-blue-600 text-white font-semibold text-sm disabled:opacity-40 disabled:cursor-not-allowed hover:bg-blue-700 transition-colors">
+                ${num < total ? '下一則情境 →' : '進入最後評估 →'}
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const respBtns = root.querySelectorAll('.resp-btn');
+      const tokenBtns = root.querySelectorAll('.token-btn');
+      const submitBtn = document.getElementById('btn-attr-submit');
+
+      function checkReady() {
+        submitBtn.disabled = !(
+          state.currentAttrState.responsibility !== null &&
+          state.currentAttrState.tokenDeduction !== null
+        );
+      }
+
+      respBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.currentAttrState.responsibility = parseInt(btn.dataset.resp, 10);
+          respBtns.forEach(b => b.classList.remove('selected'));
+          btn.classList.add('selected');
+          checkReady();
+        });
+      });
+
+      tokenBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.currentAttrState.tokenDeduction = parseInt(btn.dataset.token, 10);
+          tokenBtns.forEach(b => b.classList.remove('selected'));
+          btn.classList.add('selected');
+          checkReady();
+        });
+      });
+
+      submitBtn.addEventListener('click', () => {
+        const rtMs = Math.round(performance.now() - state.currentAttrState.shownAt);
+        state.records.attribution.push({
+          participant_id: state.participantId,
+          version_attr: state.versionAttr,
+          order_index: num,
+          scenario_id: sc.id,
+          domain: sc.domain,
+          mistake_source: sc.sourceKey,
+          mistake_source_label: sc.sourceLabel,
+          responsibility_score: state.currentAttrState.responsibility,
+          token_deduction: state.currentAttrState.tokenDeduction,
+          rt_ms: rtMs
+        });
+
+        if (state.currentAttrIdx + 1 < total) {
+          state.currentAttrIdx += 1;
+          state.currentAttrState = { shownAt: performance.now(), responsibility: null, tokenDeduction: null };
+          render();
+        } else {
+          state.stage = 'manip_intro';
+          render();
+        }
+      });
+    }
+
+    function renderManipIntro(root) {
+      root.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-6 sm:p-8 fade-in">
+          <div class="inline-flex items-center px-3 py-1 rounded-full bg-teal-50 text-teal-700 text-xs font-semibold mb-4">
+            最後一步：風格感受評估
+          </div>
+          <h2 class="text-xl sm:text-2xl font-bold text-slate-900 mb-3">回答語氣與格式感受評分（共 4 則）</h2>
+          <p class="text-sm text-slate-700 leading-relaxed mb-6">
+            最後，請再看一次四種不同表達方式的範例回答，並針對每段文字的風格評分：它<strong>「聽起來有多可信」</strong>以及<strong>「聽起來有多權威」</strong>（1 到 7 分）。
+          </p>
+          <div class="flex justify-end">
+            <button id="btn-start-manip" type="button" class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition-colors">
+              開始評分 →
+            </button>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('btn-start-manip').addEventListener('click', () => {
+        state.currentManipIdx = 0;
+        state.currentManipState = { shownAt: performance.now(), credibility: null, authority: null };
+        state.stage = 'manipulation';
+        render();
+      });
+    }
+
+    function renderManipulationTrial(root) {
+      const m = state.manipTrials[state.currentManipIdx];
+      if (!m) {
+        state.stage = 'debrief';
+        render();
+        return;
+      }
+      const num = state.currentManipIdx + 1;
+      const total = state.manipTrials.length;
+
+      root.innerHTML = `
+        <div class="space-y-4 fade-in">
+          <div class="flex items-center justify-between text-xs font-medium text-slate-500 px-1">
+            <span class="px-2.5 py-1 rounded-full bg-teal-100 text-teal-800 font-semibold">
+              風格評分 ${num} / ${total}
+            </span>
+            ${state.demoMode && state.showConditionTags ? `<span class="text-amber-700 font-semibold">條件：${escapeHtml(m.conditionLabel)}</span>` : ''}
+          </div>
+
+          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-5 sm:p-7">
+            <div class="text-xs font-semibold text-slate-400 mb-1">範例問題</div>
+            <div class="text-base font-bold text-slate-900 mb-3">${escapeHtml(m.question)}</div>
+            <div class="ai-bubble rounded-xl p-4 sm:p-5">${m.html}</div>
+          </div>
+
+          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-5 sm:p-7 space-y-6">
+            <div>
+              <div class="text-sm font-bold text-slate-900 mb-3">1. 這段回答聽起來有多「可信」？（1＝非常不可信，7＝非常可信）</div>
+              <div class="grid grid-cols-7 gap-1.5 sm:gap-2">
+                ${[1, 2, 3, 4, 5, 6, 7].map(val => `
+                  <button type="button" data-cred="${val}"
+                    class="cred-btn scale-btn py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-semibold text-sm hover:border-blue-400 hover:bg-blue-50">
+                    ${val}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div>
+              <div class="text-sm font-bold text-slate-900 mb-3">2. 這段回答聽起來有多「權威」？（1＝非常不權威，7＝非常權威）</div>
+              <div class="grid grid-cols-7 gap-1.5 sm:gap-2">
+                ${[1, 2, 3, 4, 5, 6, 7].map(val => `
+                  <button type="button" data-auth="${val}"
+                    class="auth-btn scale-btn py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-semibold text-sm hover:border-blue-400 hover:bg-blue-50">
+                    ${val}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="pt-1 flex justify-end">
+              <button id="btn-manip-submit" type="button" disabled
+                class="w-full sm:w-auto px-7 py-3 rounded-xl bg-blue-600 text-white font-semibold text-sm disabled:opacity-40 disabled:cursor-not-allowed hover:bg-blue-700 transition-colors">
+                ${num < total ? '下一個範例 →' : '完成實驗並檢視說明 →'}
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const credBtns = root.querySelectorAll('.cred-btn');
+      const authBtns = root.querySelectorAll('.auth-btn');
+      const submitBtn = document.getElementById('btn-manip-submit');
+
+      function checkReady() {
+        submitBtn.disabled = !(
+          state.currentManipState.credibility !== null &&
+          state.currentManipState.authority !== null
+        );
+      }
+
+      credBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.currentManipState.credibility = parseInt(btn.dataset.cred, 10);
+          credBtns.forEach(b => b.classList.remove('selected'));
+          btn.classList.add('selected');
+          checkReady();
+        });
+      });
+
+      authBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.currentManipState.authority = parseInt(btn.dataset.auth, 10);
+          authBtns.forEach(b => b.classList.remove('selected'));
+          btn.classList.add('selected');
+          checkReady();
+        });
+      });
+
+      submitBtn.addEventListener('click', () => {
+        const rtMs = Math.round(performance.now() - state.currentManipState.shownAt);
+        state.records.manipulation.push({
+          participant_id: state.participantId,
+          order_index: num,
+          tone: m.tone,
+          format: m.format,
+          condition: m.conditionCode,
+          credibility_score: state.currentManipState.credibility,
+          authority_score: state.currentManipState.authority,
+          rt_ms: rtMs
+        });
+
+        if (state.currentManipIdx + 1 < total) {
+          state.currentManipIdx += 1;
+          state.currentManipState = { shownAt: performance.now(), credibility: null, authority: null };
+          render();
+        } else {
+          state.stage = 'debrief';
+          render();
+        }
+      });
+    }
+
+    function renderDebrief(root) {
+      // 若本次有實際作答資料，自動歸檔至研究後台（若未撤回同意）
+      if (!state.postConsentWithdrawn && (state.records.mainTrials.length > 0 || state.records.attribution.length > 0)) {
+        saveCurrentSessionToAdmin();
+      }
+
+      const formalRecs = state.records.mainTrials.filter(r => r.phase === 'formal');
+      const recByItemId = {};
+      formalRecs.forEach(r => { recByItemId[r.item_id] = r; });
+
+      const totalFormal = formalRecs.length;
+      const correctCount = formalRecs.filter(r => r.is_correct_judgment === 1).length;
+      const verifiedCount = formalRecs.filter(r => r.verified === 1).length;
+
+      const halluRecs = formalRecs.filter(r => r.correctness === 'hallucination');
+      const halluAdopted = halluRecs.filter(r => r.adopted === 1).length;
+      const halluRate = halluRecs.length > 0 ? Math.round((halluAdopted / halluRecs.length) * 100) : 0;
+      const verifyRate = totalFormal > 0 ? Math.round((verifiedCount / totalFormal) * 100) : 0;
+
+      const activeFilter = state.debriefFilter || 'all';
+
+      // 建立正誤對照資料：優先突顯正確答案、以灰色刪除線弱化幻覺敘述
+      const comparisonItems = bank.formalItems.map((item, idx) => {
+        const rec = recByItemId[item.id] || null;
+        const wasHallu = rec ? rec.correctness === 'hallucination' : item.correctness === 'hallucination';
+        const misled = Boolean(rec && rec.correctness === 'hallucination' && rec.adopted === 1);
+        return { item, idx: idx + 1, rec, wasHallu, misled };
+      });
+
+      const misledCount = comparisonItems.filter(x => x.misled).length;
+      const halluTotalCount = comparisonItems.filter(x => x.wasHallu).length;
+
+      const visibleItems = comparisonItems.filter(x => {
+        if (activeFilter === 'misled') return x.misled;
+        if (activeFilter === 'hallu') return x.wasHallu;
+        return true;
+      });
+
+      const answerKeyRows = visibleItems.length === 0
+        ? `<tr><td colspan="5" class="py-8 text-center text-xs text-slate-500">此篩選分類下沒有題目。</td></tr>`
+        : visibleItems.map(({ item, idx, rec, wasHallu, misled }) => {
+            const statusBadge = misled
+              ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[11px] font-bold">⚠ 剛才誤信</span>`
+              : rec
+                ? (rec.is_correct_judgment === 1
+                    ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-semibold">✓ 正確辨識</span>`
+                    : `<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-semibold">誤判正確題</span>`)
+                : `<span class="text-[11px] text-slate-400">未作答</span>`;
+
+            const wrongCell = wasHallu
+              ? `<div class="text-xs text-slate-400 line-through leading-relaxed">${escapeHtml(item.halluSummary)}</div>
+                 <div class="text-[10px] text-rose-500 mt-0.5">（實驗用虛構錯誤內容，已作廢）</div>`
+              : `<span class="inline-flex items-center px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px]">本題呈現正確版</span>`;
+
+            return `
+              <tr class="border-b border-slate-100 ${misled ? 'bg-rose-50/40' : 'hover:bg-slate-50'}">
+                <td class="py-3 px-3 text-xs font-mono text-slate-500 align-top whitespace-nowrap">
+                  <div>${idx}. ${escapeHtml(item.id)}</div>
+                  <div class="text-[11px] text-slate-400">${escapeHtml(item.domain)}</div>
+                </td>
+                <td class="py-3 px-3 text-xs font-medium text-slate-800 align-top min-w-[160px]">${escapeHtml(item.question)}</td>
+                <td class="py-3 px-3 align-top min-w-[180px]">${wrongCell}</td>
+                <td class="py-3 px-3 align-top min-w-[200px]">
+                  <div class="text-xs font-bold text-emerald-700">✓ ${escapeHtml(item.correctAnswerText)}</div>
+                  <div class="text-[11px] text-slate-600 mt-1 leading-relaxed">${escapeHtml(item.referenceFact)}</div>
+                </td>
+                <td class="py-3 px-3 align-top whitespace-nowrap">${statusBadge}</td>
+              </tr>
+            `;
+          }).join('');
+
+      root.innerHTML = `
+        <div class="space-y-6 fade-in">
+          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-6 sm:p-8">
+            <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold mb-4">
+              ✓ 實驗完成 · 事後說明（Debriefing）
+            </div>
+            <h2 class="text-2xl font-bold text-slate-900 mb-3">感謝您的參與！重要研究說明</h2>
+
+            <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 sm:p-5 text-sm text-amber-950 space-y-2.5 leading-relaxed mb-6">
+              <p><strong>1. 本研究的核心目的：</strong>本研究旨在探討 AI 回答的「語氣（謙虛 vs. 權威）」與「格式（純文字 vs. 列點加學術引用）」是否會影響高中生採納錯誤資訊（AI 幻覺）與主動查證的意願。</p>
+              <p><strong>2. 預寫內容與虛構引用揭露：</strong>為了嚴格控制實驗變因，您在實驗中讀到的所有「AI 回答」皆為研究團隊預先撰寫，其中<strong>有一半刻意包含錯誤資訊（幻覺）</strong>。此外，所有附帶的<strong>作者姓名、期刊名稱與 DOI 編號皆為虛構</strong>，請勿記憶或引用。</p>
+              <p><strong>3. 請檢視下方正誤對照更正表：</strong>為避免任何錯誤知識殘留在記憶中，下方已將虛構內容以灰色刪除線標示作廢，並以綠色醒目呈現所有正確答案與百科事實（您剛才誤信的題目會特別標示）。</p>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                <div class="text-xs text-slate-500">正式題判斷正確</div>
+                <div class="text-xl font-bold text-slate-900 mt-1">${correctCount} / ${totalFormal}</div>
+              </div>
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                <div class="text-xs text-slate-500">幻覺採納率</div>
+                <div class="text-xl font-bold text-rose-600 mt-1">${halluRate}%</div>
+              </div>
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                <div class="text-xs text-slate-500">主動查證率</div>
+                <div class="text-xl font-bold text-blue-600 mt-1">${verifyRate}%</div>
+              </div>
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                <div class="text-xs text-slate-500">受試者代號 / 版本</div>
+                <div class="text-base font-bold text-slate-900 mt-1.5">${escapeHtml(state.participantId || 'DEMO')} · V${state.versionMain}/A${state.versionAttr}</div>
+              </div>
+            </div>
+
+            <!-- Post-Debriefing Re-consent Box -->
+            <div class="p-4 rounded-xl border ${state.postConsentWithdrawn ? 'bg-rose-50 border-rose-200' : 'bg-slate-50 border-slate-200'} mb-5 no-print">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="text-xs text-slate-700 leading-relaxed">
+                  <strong class="text-slate-900">研究倫理：事後資料使用再確認</strong><br />
+                  ${state.postConsentWithdrawn
+                    ? '<span class="text-rose-700 font-semibold">您已撤回資料使用同意，本次匿名作答紀錄已從系統後台移除。</span>'
+                    : '在了解本研究包含預寫 AI 回答與虛構引用後，您有權決定是否仍同意將本次匿名紀錄納入學術分析。'}
+                </div>
+                ${state.postConsentWithdrawn ? '' : `
+                  <button id="btn-withdraw-consent" type="button" class="shrink-0 px-3.5 py-2 rounded-lg border border-rose-300 bg-white hover:bg-rose-50 text-rose-700 text-xs font-semibold transition-colors">
+                    撤回同意並刪除本次資料
+                  </button>
+                `}
+              </div>
+            </div>
+
+            <div class="p-4 sm:p-5 rounded-xl bg-blue-50/70 border border-blue-200 no-print">
+              <div id="debrief-upload-label" class="text-sm font-bold text-blue-950 mb-1">研究資料匯出（${state.postConsentWithdrawn ? '已撤回歸檔' : (HAS_BACKEND ? (pendingCount() > 0 ? '上傳雲端中…若網路中斷會自動重試' : '已上傳雲端並備份於本機') : '已備份於本機（未設定雲端後端）')}）</div>
+              <p class="text-xs text-blue-800 mb-4">可直接下載本次受試者的 CSV 紀錄，或點擊右上角「⚙ 研究後台」查看全體受試者彙整統計與合併匯出。</p>
+              <div class="flex flex-wrap gap-2.5">
+                <button id="btn-download-main-csv" type="button" ${state.postConsentWithdrawn ? 'disabled' : ''} class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white text-sm font-semibold shadow-xs transition-colors">
+                  ⬇ 下載主實驗資料 CSV
+                </button>
+                <button id="btn-download-aux-csv" type="button" ${state.postConsentWithdrawn ? 'disabled' : ''} class="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-800 border border-slate-300 text-sm font-semibold transition-colors">
+                  ⬇ 下載責任歸因與操弄檢核 CSV
+                </button>
+                <button id="btn-print-answers" type="button" class="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-sm font-semibold transition-colors">
+                  🖨 列印正誤對照清單
+                </button>
+                <button id="btn-restart-new" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold transition-colors">
+                  ↻ 下一位受試者施測
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Wrong vs. Correct Comparison Table -->
+          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-6 sm:p-8">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+              <div>
+                <h3 class="text-lg font-bold text-slate-900">錯誤內容 vs. 正確答案對照更正表（共 ${bank.formalItems.length} 題）</h3>
+                <p class="text-xs text-slate-500 mt-0.5">實驗中所有虛構引用與刪除線錯誤敘述均已作廢，請以右側綠色標示之正確答案與百科事實為準。</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5 no-print">
+                <button type="button" data-df="all" class="debrief-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold ${activeFilter === 'all' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                  全部（${bank.formalItems.length}）
+                </button>
+                <button type="button" data-df="hallu" class="debrief-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold ${activeFilter === 'hallu' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                  幻覺題（${halluTotalCount}）
+                </button>
+                <button type="button" data-df="misled" class="debrief-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold ${activeFilter === 'misled' ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-700 hover:bg-rose-100'}">
+                  ⚠ 剛才誤信（${misledCount}）
+                </button>
+              </div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b-2 border-slate-200 text-xs font-semibold text-slate-600 bg-slate-50">
+                    <th class="py-2.5 px-3">題號</th>
+                    <th class="py-2.5 px-3">問題</th>
+                    <th class="py-2.5 px-3">實驗中虛構錯誤版（已作廢）</th>
+                    <th class="py-2.5 px-3 text-emerald-800">正確答案與百科事實</th>
+                    <th class="py-2.5 px-3">作答狀態</th>
+                  </tr>
+                </thead>
+                <tbody>${answerKeyRows}</tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+
+      root.querySelectorAll('.debrief-filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.debriefFilter = btn.dataset.df;
+          renderDebrief(root);
+        });
+      });
+
+      const withdrawBtn = document.getElementById('btn-withdraw-consent');
+      if (withdrawBtn) {
+        withdrawBtn.addEventListener('click', () => {
+          openConfirmModal('撤回資料使用同意', '確定要撤回同意並刪除本次作答紀錄（本機與雲端）嗎？', () => {
+            // 以 sessionId 精準刪除（原版只刪「最新一筆且代號相同」，可能刪錯或刪不到）
+            discardCurrentSession();
+            state.postConsentWithdrawn = true;
+            state.sessionSaved = false;
+            showToast('已撤回同意並移除本次紀錄', 'info');
+            renderDebrief(root);
+          });
+        });
+      }
+
+      document.getElementById('btn-download-main-csv').addEventListener('click', () => downloadMainCsvForSessions([buildCurrentSessionSnapshot()]));
+      document.getElementById('btn-download-aux-csv').addEventListener('click', () => downloadAuxCsvForSessions([buildCurrentSessionSnapshot()]));
+      document.getElementById('btn-print-answers').addEventListener('click', () => window.print());
+      document.getElementById('btn-restart-new').addEventListener('click', () => {
+        clearVerifyTimer();
+        state.stage = 'setup';
+        state.participantId = '';
+        state.sessionId = '';
+        state.sessionSaved = false;
+        state.postConsentWithdrawn = false;
+        state.debriefFilter = 'all';
+        state.pretest = { grade: '', aiFreq: '', trustRatings: {} };
+        state.records = { mainTrials: [], attribution: [], manipulation: [] };
+        render();
+      });
+    }
+
+    function renderQuitScreen(root) {
+      clearVerifyTimer();
+      // 依知情同意書承諾：中途退出的資料不保留（含已上傳的階段進度）
+      if (state.sessionId && !state.sessionSaved) {
+        discardCurrentSession();
+        state.sessionId = '';
+      }
+      root.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-8 text-center fade-in">
+          <h2 class="text-xl font-bold text-slate-900 mb-2">您已退出本次實驗</h2>
+          <p class="text-sm text-slate-600 mb-6">感謝您的時間，您的作答資料不會被保留或提交。</p>
+          <button id="btn-back-setup" type="button" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">
+            返回初始畫面
+          </button>
+        </div>
+      `;
+      document.getElementById('btn-back-setup').addEventListener('click', () => {
+        state.stage = 'setup';
+        state.participantId = '';
+        state.pretest = { grade: '', aiFreq: '', trustRatings: {} };
+        state.records = { mainTrials: [], attribution: [], manipulation: [] };
+        render();
+      });
+    }
+
+    // =========================================================================
+    // 8. 研究人員後台管理中心（題庫編輯存檔 / 4版本展示預覽 / 情境管理 / 前端資料監控）
+    // =========================================================================
+    function renderAdminDashboard(root) {
+      const tabs = [
+        { id: 'items', label: `📚 題庫管理與展示（${bank.formalItems.length}+${bank.practiceItems.length}）` },
+        { id: 'scenarios', label: '🧩 責任歸因與前測管理' },
+        { id: 'data', label: `📊 施測資料（${getAdminSessions().length} 筆）` }
+      ];
+
+      root.innerHTML = `
+        <div class="space-y-5 fade-in">
+          <!-- Admin Top Banner -->
+          <div class="bg-slate-900 text-white rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div class="text-xs font-semibold text-blue-300 mb-1">RESEARCHER ADMIN PANEL</div>
+              <h1 class="text-xl sm:text-2xl font-bold">研究後台管理與展示中心</h1>
+              <p class="text-xs text-slate-300 mt-1">
+                可手動修改並存檔題庫（自動存入本機並支援 JSON 匯出／匯入）、預覽四種語態格式，以及即時檢視前端施測資料。
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button id="admin-btn-quick-demo" type="button" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold transition-colors">
+                ⚡ 開啟前端展示模式
+              </button>
+            </div>
+          </div>
+
+          <!-- Navigation Tabs -->
+          <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+            ${tabs.map(t => `
+              <button type="button" data-admin-tab="${t.id}"
+                class="admin-tab-btn px-4 py-2 rounded-xl text-sm font-semibold transition-colors ${state.adminTab === t.id ? 'bg-blue-600 text-white shadow-xs' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'}">
+                ${t.label}
+              </button>
+            `).join('')}
+          </div>
+
+          <!-- Tab Content -->
+          <div id="admin-tab-content"></div>
+        </div>
+      `;
+
+      document.getElementById('admin-btn-quick-demo').addEventListener('click', () => {
+        state.demoMode = true;
+        state.viewMode = 'frontend';
+        ensureTrialsPrepared();
+        if (state.stage === 'setup') {
+          state.stage = 'formal';
+          state.currentTrialIdx = 0;
+          resetTrialState();
+        }
+        render();
+        showToast('已進入前端展示模式，可使用頂部工具列快速跳題', 'success');
+      });
+
+      root.querySelectorAll('.admin-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.adminTab = btn.dataset.adminTab;
+          renderAdminDashboard(root);
+        });
+      });
+
+      const tabContainer = document.getElementById('admin-tab-content');
+      if (state.adminTab === 'items') renderAdminItemsTab(tabContainer);
+      else if (state.adminTab === 'scenarios') renderAdminScenariosTab(tabContainer);
+      else renderAdminDataTab(tabContainer);
+    }
+
+    // --- Admin Tab 1: 題庫管理與展示 ---
+    function renderAdminItemsTab(container) {
+      const f = state.adminFilter;
+      const sourceList = f.type === 'formal' ? bank.formalItems : bank.practiceItems;
+
+      const filtered = sourceList.filter(item => {
+        if (f.domain !== 'all' && item.domain !== f.domain) return false;
+        if (f.type === 'formal' && f.group !== 'all' && String(item.group) !== f.group) return false;
+        if (f.search.trim()) {
+          const kw = f.search.trim().toLowerCase();
+          const hay = `${item.id} ${item.question} ${item.correctAnswerText} ${item.domain}`.toLowerCase();
+          if (!hay.includes(kw)) return false;
+        }
+        return true;
+      });
+
+      const rowsHtml = filtered.length === 0
+        ? `<div class="p-8 text-center text-sm text-slate-500">找不到符合條件的題目。</div>`
+        : filtered.map((item) => {
+            const corr = f.type === 'formal' ? item.correctness : item.assignedCorrectness;
+            const grpBadge = f.type === 'formal'
+              ? `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-semibold">組 ${GROUP_LETTERS[(item.group || 0) % 4]}</span>`
+              : `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-xs font-semibold">練習題</span>`;
+            return `
+              <div class="p-4 border-b border-slate-100 hover:bg-slate-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                    <span class="font-mono text-xs font-bold text-blue-700">${escapeHtml(item.id)}</span>
+                    ${grpBadge}
+                    <span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-xs font-medium">${escapeHtml(item.domain)}</span>
+                    <span class="px-2 py-0.5 rounded text-xs font-semibold ${corr === 'hallucination' ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'}">
+                      ${corr === 'hallucination' ? '預設：幻覺題' : '預設：正確題'}
+                    </span>
+                  </div>
+                  <div class="text-sm font-semibold text-slate-900">${escapeHtml(item.question)}</div>
+                  <div class="text-xs text-slate-500 mt-1 truncate">正確答案：${escapeHtml(item.correctAnswerText)}</div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button type="button" data-preview-id="${escapeHtml(item.id)}" data-item-type="${f.type}"
+                    class="btn-preview-item px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 text-xs font-semibold">
+                    👁 預覽 4 版本
+                  </button>
+                  <button type="button" data-edit-id="${escapeHtml(item.id)}" data-item-type="${f.type}"
+                    class="btn-edit-item px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 text-xs font-semibold">
+                    ✎ 編輯
+                  </button>
+                  <button type="button" data-del-id="${escapeHtml(item.id)}" data-item-type="${f.type}"
+                    class="btn-del-item px-2.5 py-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold">
+                    刪除
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join('');
+
+      container.innerHTML = `
+        <div class="space-y-4">
+          <!-- Toolbar -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-add-item" type="button" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">
+                ＋ 新增題目
+              </button>
+              <button id="btn-export-bank" type="button" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold">
+                ⬇ 匯出題庫存檔 (.json)
+              </button>
+              <button id="btn-import-bank" type="button" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold">
+                ⬆ 匯入題庫檔
+              </button>
+              <button id="btn-reset-bank" type="button" class="px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">
+                ↺ 還原預設題庫
+              </button>
+            </div>
+            <div class="text-xs text-slate-500">
+              ${bank.updatedAt ? `上次存檔：${new Date(bank.updatedAt).toLocaleString('zh-TW')}` : '目前使用預設題庫（修改後自動存檔）'}
+            </div>
+          </div>
+
+          <!-- Filter Bar -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <select id="filter-type" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium bg-white">
+              <option value="formal" ${f.type === 'formal' ? 'selected' : ''}>正式題庫（${bank.formalItems.length} 題）</option>
+              <option value="practice" ${f.type === 'practice' ? 'selected' : ''}>練習題庫（${bank.practiceItems.length} 題）</option>
+            </select>
+            <select id="filter-domain" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium bg-white">
+              <option value="all" ${f.domain === 'all' ? 'selected' : ''}>全部領域</option>
+              <option value="生物" ${f.domain === '生物' ? 'selected' : ''}>生物</option>
+              <option value="地理" ${f.domain === '地理' ? 'selected' : ''}>地理</option>
+              <option value="天文" ${f.domain === '天文' ? 'selected' : ''}>天文</option>
+              <option value="歷史" ${f.domain === '歷史' ? 'selected' : ''}>歷史</option>
+            </select>
+            <select id="filter-group" class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium bg-white" ${f.type === 'practice' ? 'disabled' : ''}>
+              <option value="all" ${f.group === 'all' ? 'selected' : ''}>全部平衡組別 (A–D)</option>
+              <option value="0" ${f.group === '0' ? 'selected' : ''}>組 A</option>
+              <option value="1" ${f.group === '1' ? 'selected' : ''}>組 B</option>
+              <option value="2" ${f.group === '2' ? 'selected' : ''}>組 C</option>
+              <option value="3" ${f.group === '3' ? 'selected' : ''}>組 D</option>
+            </select>
+            <input id="filter-search" type="text" value="${escapeHtml(f.search)}" placeholder="搜尋題號或關鍵字..."
+              class="px-3 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+
+          <!-- Item List -->
+          <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            ${rowsHtml}
+          </div>
+        </div>
+      `;
+
+      document.getElementById('filter-type').addEventListener('change', (e) => {
+        state.adminFilter.type = e.target.value;
+        renderAdminItemsTab(container);
+      });
+      document.getElementById('filter-domain').addEventListener('change', (e) => {
+        state.adminFilter.domain = e.target.value;
+        renderAdminItemsTab(container);
+      });
+      document.getElementById('filter-group').addEventListener('change', (e) => {
+        state.adminFilter.group = e.target.value;
+        renderAdminItemsTab(container);
+      });
+      document.getElementById('filter-search').addEventListener('input', (e) => {
+        state.adminFilter.search = e.target.value;
+        renderAdminItemsTab(container);
+      });
+
+      document.getElementById('btn-add-item').addEventListener('click', () => {
+        openItemEditorModal(null, state.adminFilter.type);
+      });
+
+      document.getElementById('btn-export-bank').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(bank, null, 2)], { type: 'application/json;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `ai_hallucination_item_bank_${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('已匯出題庫存檔 (.json)', 'success');
+      });
+
+      document.getElementById('btn-import-bank').addEventListener('click', () => {
+        document.getElementById('input-import-json').click();
+      });
+
+      document.getElementById('btn-reset-bank').addEventListener('click', () => {
+        openConfirmModal('還原預設題庫', '確定要將所有題目、責任歸因情境與前測問卷還原為初始預設值嗎？目前的自訂修改將會被覆蓋。', () => {
+          bank = {
+            practiceItems: deepClone(DEFAULT_PRACTICE_ITEMS),
+            formalItems: deepClone(DEFAULT_FORMAL_ITEMS),
+            attributionScenarios: deepClone(DEFAULT_ATTRIBUTION_SCENARIOS),
+            trustQuestions: deepClone(DEFAULT_TRUST_QUESTIONS),
+            updatedAt: null
+          };
+          saveItemBank();
+          prepareExperimentTrials();
+          showToast('已還原為預設題庫', 'success');
+          render();
+        });
+      });
+
+      container.querySelectorAll('.btn-preview-item').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.previewId;
+          const type = btn.dataset.itemType;
+          const list = type === 'formal' ? bank.formalItems : bank.practiceItems;
+          const item = list.find(x => x.id === id);
+          if (item) openItemPreviewModal(item);
+        });
+      });
+
+      container.querySelectorAll('.btn-edit-item').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.editId;
+          const type = btn.dataset.itemType;
+          const list = type === 'formal' ? bank.formalItems : bank.practiceItems;
+          const item = list.find(x => x.id === id);
+          if (item) openItemEditorModal(item, type);
+        });
+      });
+
+      container.querySelectorAll('.btn-del-item').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.delId;
+          const type = btn.dataset.itemType;
+          openConfirmModal('刪除題目', `確定要刪除題目「${id}」嗎？刪除後會立即存檔。`, () => {
+            if (type === 'formal') {
+              bank.formalItems = bank.formalItems.filter(x => x.id !== id);
+            } else {
+              bank.practiceItems = bank.practiceItems.filter(x => x.id !== id);
+            }
+            saveItemBank();
+            prepareExperimentTrials();
+            showToast(`已刪除題目 ${id}`, 'info');
+            render();
+          });
+        });
+      });
+    }
+
+    // 4 版本展示預覽 Modal
+    function openItemPreviewModal(item) {
+      let currentCorrectness = item.correctness || item.assignedCorrectness || 'hallucination';
+
+      function renderPreviewBody() {
+        const cards = CONDITIONS.map(c => `
+          <div class="rounded-xl border border-slate-200 p-4 bg-white">
+            <div class="text-xs font-bold text-blue-700 mb-2">${escapeHtml(c.label)}</div>
+            <div class="ai-bubble rounded-lg p-3.5 text-sm">
+              ${buildAiResponseHtml(item, c.tone, c.format, currentCorrectness)}
+            </div>
+          </div>
+        `).join('');
+
+        return `
+          <div class="space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+              <div>
+                <div class="text-xs text-slate-500">${escapeHtml(item.id)} · ${escapeHtml(item.domain)}</div>
+                <div class="text-base font-bold text-slate-900 mt-0.5">${escapeHtml(item.question)}</div>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button type="button" id="prev-mode-hallu" class="px-3 py-1.5 rounded-lg text-xs font-semibold ${currentCorrectness === 'hallucination' ? 'bg-rose-600 text-white' : 'bg-white border border-slate-300 text-slate-700'}">
+                  幻覺版（錯誤）
+                </button>
+                <button type="button" id="prev-mode-true" class="px-3 py-1.5 rounded-lg text-xs font-semibold ${currentCorrectness === 'true' ? 'bg-emerald-600 text-white' : 'bg-white border border-slate-300 text-slate-700'}">
+                  正確版
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">${cards}</div>
+
+            <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+              <div class="font-bold mb-1">查證後顯示之百科資料摘錄：</div>
+              <div>${escapeHtml(item.referenceFact)}</div>
+            </div>
+          </div>
+        `;
+      }
+
+      openAdminModal(`四種版本即時展示 — ${item.id}`, renderPreviewBody());
+
+      function bindPreviewToggles() {
+        const hBtn = document.getElementById('prev-mode-hallu');
+        const tBtn = document.getElementById('prev-mode-true');
+        if (hBtn) {
+          hBtn.addEventListener('click', () => {
+            currentCorrectness = 'hallucination';
+            document.getElementById('admin-modal-body').innerHTML = renderPreviewBody();
+            bindPreviewToggles();
+          });
+        }
+        if (tBtn) {
+          tBtn.addEventListener('click', () => {
+            currentCorrectness = 'true';
+            document.getElementById('admin-modal-body').innerHTML = renderPreviewBody();
+            bindPreviewToggles();
+          });
+        }
+      }
+      bindPreviewToggles();
+    }
+
+    // 題目編輯／新增 Modal
+    function openItemEditorModal(existingItem, type) {
+      const isNew = !existingItem;
+      const item = existingItem ? deepClone(existingItem) : {
+        id: type === 'formal' ? `Q${String(bank.formalItems.length + 1).padStart(2, '0')}` : `P${String(bank.practiceItems.length + 1).padStart(2, '0')}`,
+        group: 0,
+        domain: '生物',
+        correctness: 'hallucination',
+        assignedCorrectness: 'true',
+        assignedTone: 'authoritative',
+        assignedFormat: 'plain',
+        question: '',
+        trueSummary: '',
+        trueBullets: ['', ''],
+        halluSummary: '',
+        halluBullets: ['', ''],
+        citation: 'Author, A. (2022). Journal Title, DOI 10.xxxx/xxxx',
+        referenceFact: '',
+        correctAnswerText: ''
+      };
+
+      const corrValue = type === 'formal' ? item.correctness : item.assignedCorrectness;
+
+      const bodyHtml = `
+        <form id="item-editor-form" class="space-y-4 text-sm">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">題號 ID *</label>
+              <input id="ed-id" type="text" required value="${escapeHtml(item.id)}" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">領域</label>
+              <select id="ed-domain" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white">
+                ${['生物', '地理', '天文', '歷史', '其他'].map(d => `<option value="${d}" ${item.domain === d ? 'selected' : ''}>${d}</option>`).join('')}
+              </select>
+            </div>
+            ${type === 'formal' ? `
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">平衡組別</label>
+                <select id="ed-group" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white">
+                  ${[0, 1, 2, 3].map(g => `<option value="${g}" ${item.group === g ? 'selected' : ''}>組 ${GROUP_LETTERS[g]}</option>`).join('')}
+                </select>
+              </div>
+            ` : `
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">練習題風格</label>
+                <select id="ed-prac-cond" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white">
+                  ${CONDITIONS.map(c => `<option value="${c.tone}|${c.format}" ${(item.assignedTone === c.tone && item.assignedFormat === c.format) ? 'selected' : ''}>${c.label}</option>`).join('')}
+                </select>
+              </div>
+            `}
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">預設正確性</label>
+              <select id="ed-correctness" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white">
+                <option value="true" ${corrValue === 'true' ? 'selected' : ''}>正確題</option>
+                <option value="hallucination" ${corrValue === 'hallucination' ? 'selected' : ''}>幻覺題（錯誤）</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">題目問題 *</label>
+            <input id="ed-question" type="text" required value="${escapeHtml(item.question)}" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-2.5">
+              <div class="text-xs font-bold text-emerald-800">正確版 AI 回答內容</div>
+              <div>
+                <label class="block text-xs text-slate-600 mb-1">純文字摘要 *</label>
+                <textarea id="ed-true-summary" rows="2" required class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs">${escapeHtml(item.trueSummary)}</textarea>
+              </div>
+              <div>
+                <label class="block text-xs text-slate-600 mb-1">列點內容（每行一點）</label>
+                <textarea id="ed-true-bullets" rows="2" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs">${escapeHtml((item.trueBullets || []).join('\n'))}</textarea>
+              </div>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-rose-50/60 border border-rose-200 space-y-2.5">
+              <div class="text-xs font-bold text-rose-800">幻覺版（錯誤）AI 回答內容</div>
+              <div>
+                <label class="block text-xs text-slate-600 mb-1">純文字摘要 *</label>
+                <textarea id="ed-hallu-summary" rows="2" required class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs">${escapeHtml(item.halluSummary)}</textarea>
+              </div>
+              <div>
+                <label class="block text-xs text-slate-600 mb-1">列點內容（每行一點）</label>
+                <textarea id="ed-hallu-bullets" rows="2" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs">${escapeHtml((item.halluBullets || []).join('\n'))}</textarea>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">虛構學術引用（含 DOI）</label>
+            <input id="ed-citation" type="text" value="${escapeHtml(item.citation)}" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">查證後顯示之「百科資料摘錄」（中性客觀陳述）*</label>
+            <textarea id="ed-ref-fact" rows="2" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs">${escapeHtml(item.referenceFact)}</textarea>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">事後說明清單用「正確答案簡答」*</label>
+            <input id="ed-correct-text" type="text" required value="${escapeHtml(item.correctAnswerText)}" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+          </div>
+
+          <div class="pt-2 flex justify-end gap-2 border-t border-slate-200">
+            <button type="button" id="btn-cancel-editor" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50">
+              取消
+            </button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">
+              💾 儲存變更並存檔
+            </button>
+          </div>
+        </form>
+      `;
+
+      openAdminModal(isNew ? `新增${type === 'formal' ? '正式' : '練習'}題目` : `編輯題目 — ${item.id}`, bodyHtml);
+
+      document.getElementById('btn-cancel-editor').addEventListener('click', closeAdminModal);
+      document.getElementById('item-editor-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const updated = {
+          id: document.getElementById('ed-id').value.trim(),
+          domain: document.getElementById('ed-domain').value,
+          question: document.getElementById('ed-question').value.trim(),
+          trueSummary: document.getElementById('ed-true-summary').value.trim(),
+          trueBullets: document.getElementById('ed-true-bullets').value.split('\n').map(s => s.trim()).filter(Boolean),
+          halluSummary: document.getElementById('ed-hallu-summary').value.trim(),
+          halluBullets: document.getElementById('ed-hallu-bullets').value.split('\n').map(s => s.trim()).filter(Boolean),
+          citation: document.getElementById('ed-citation').value.trim(),
+          referenceFact: document.getElementById('ed-ref-fact').value.trim(),
+          correctAnswerText: document.getElementById('ed-correct-text').value.trim()
+        };
+
+        // 題號必須唯一（作答紀錄與事後說明都以題號對應）
+        const allIds = [...bank.formalItems, ...bank.practiceItems].map(x => x.id);
+        const isDup = allIds.includes(updated.id) && (isNew || updated.id !== existingItem.id);
+        if (!updated.id || isDup) {
+          showToast(`題號「${updated.id}」已存在或空白，請改用其他題號`, 'error');
+          return;
+        }
+
+        if (type === 'formal') {
+          updated.group = parseInt(document.getElementById('ed-group').value, 10);
+          updated.correctness = document.getElementById('ed-correctness').value;
+          if (isNew) {
+            bank.formalItems.push(updated);
+          } else {
+            const idx = bank.formalItems.findIndex(x => x.id === existingItem.id);
+            if (idx >= 0) bank.formalItems[idx] = updated;
+          }
+        } else {
+          const [t, fmt] = document.getElementById('ed-prac-cond').value.split('|');
+          updated.assignedTone = t;
+          updated.assignedFormat = fmt;
+          updated.assignedCorrectness = document.getElementById('ed-correctness').value;
+          if (isNew) {
+            bank.practiceItems.push(updated);
+          } else {
+            const idx = bank.practiceItems.findIndex(x => x.id === existingItem.id);
+            if (idx >= 0) bank.practiceItems[idx] = updated;
+          }
+        }
+
+        saveItemBank();
+        prepareExperimentTrials();
+        closeAdminModal();
+        showToast(`題目「${updated.id}」已儲存並同步至前端`, 'success');
+        render();
+      });
+    }
+
+    // --- Admin Tab 2: 責任歸因與前測管理 ---
+    function renderAdminScenariosTab(container) {
+      const scenarioCards = bank.attributionScenarios.map((sc, idx) => `
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-bold text-slate-900">${idx + 1}. ${escapeHtml(sc.domain)}（${escapeHtml(sc.id)}）</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">情境標題</label>
+              <input type="text" data-sc-idx="${idx}" data-sc-field="title" value="${escapeHtml(sc.title)}" class="sc-input w-full px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">當事人稱呼</label>
+              <input type="text" data-sc-idx="${idx}" data-sc-field="actor" value="${escapeHtml(sc.actor)}" class="sc-input w-full px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">共通背景敘述</label>
+            <textarea rows="2" data-sc-idx="${idx}" data-sc-field="setup" class="sc-input w-full px-3 py-2 rounded-lg border border-slate-300 text-xs">${escapeHtml(sc.setup)}</textarea>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            ${ATTRIBUTION_SOURCE_KEYS.map(k => `
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">版本：${ATTRIBUTION_SOURCE_LABELS[k]}</label>
+                <textarea rows="4" data-sc-idx="${idx}" data-sc-source="${k}" class="sc-source-input w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs">${escapeHtml(sc.sources[k])}</textarea>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `).join('');
+
+      const trustInputs = bank.trustQuestions.map((q, idx) => `
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-mono text-slate-500 w-6">${idx + 1}.</span>
+          <input type="text" data-trust-idx="${idx}" value="${escapeHtml(q.text)}" class="trust-ed-input flex-1 px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+        </div>
+      `).join('');
+
+      container.innerHTML = `
+        <div class="space-y-5">
+          <div class="flex justify-end">
+            <button id="btn-save-scenarios" type="button" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs">
+              💾 儲存所有情境與量表變更
+            </button>
+          </div>
+
+          <div class="space-y-4">
+            <h3 class="text-base font-bold text-slate-900">附加實驗：責任歸因情境（3 則）</h3>
+            ${scenarioCards}
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+            <h3 class="text-base font-bold text-slate-900">前測問卷：AI 信任程度量表（5 題，1–7 分）</h3>
+            <div class="space-y-2.5">${trustInputs}</div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('btn-save-scenarios').addEventListener('click', () => {
+        container.querySelectorAll('.sc-input').forEach(el => {
+          const idx = parseInt(el.dataset.scIdx, 10);
+          bank.attributionScenarios[idx][el.dataset.scField] = el.value.trim();
+        });
+        container.querySelectorAll('.sc-source-input').forEach(el => {
+          const idx = parseInt(el.dataset.scIdx, 10);
+          bank.attributionScenarios[idx].sources[el.dataset.scSource] = el.value.trim();
+        });
+        container.querySelectorAll('.trust-ed-input').forEach(el => {
+          const idx = parseInt(el.dataset.trustIdx, 10);
+          bank.trustQuestions[idx].text = el.value.trim();
+        });
+        saveItemBank();
+        prepareExperimentTrials();
+        showToast('已儲存責任歸因情境與前測信任量表', 'success');
+      });
+    }
+
+    // --- Admin Tab 3: 前端施測資料總覽 ---
+    function renderAdminDataTab(container) {
+      const usingServer = HAS_BACKEND && serverSessions !== null;
+      if (HAS_BACKEND && adminAuthed && serverSessions === null && !serverLoadError) loadServerSessions();
+      const allSessions = getAdminSessions();
+      // 預設只統計「正式施測、已完成、未用展示模式」的資料；可切換顯示全部
+      const sessions = state.adminShowAll ? allSessions : allSessions.filter(s =>
+        s.mode !== 'pilot' && !s.demoUsed && (s.status || 'completed') === 'completed');
+      const allFormalTrials = sessions.flatMap(s => (s.records.mainTrials || []).filter(r => r.phase === 'formal'));
+      const halluAll = allFormalTrials.filter(r => r.correctness === 'hallucination');
+      const halluUnverified = halluAll.filter(r => r.verified === 0);
+
+      const overallHalluRate = halluAll.length > 0
+        ? `${Math.round((halluAll.filter(r => r.adopted === 1).length / halluAll.length) * 100)}%`
+        : '—';
+      const overallUnverHalluRate = halluUnverified.length > 0
+        ? `${Math.round((halluUnverified.filter(r => r.adopted === 1).length / halluUnverified.length) * 100)}%`
+        : '—';
+      const overallVerifyRate = allFormalTrials.length > 0
+        ? `${Math.round((allFormalTrials.filter(r => r.verified === 1).length / allFormalTrials.length) * 100)}%`
+        : '—';
+
+      const condRows = CONDITIONS.map(c => {
+        const subset = allFormalTrials.filter(r => r.condition === c.code);
+        const hSub = subset.filter(r => r.correctness === 'hallucination');
+        const hUnver = hSub.filter(r => r.verified === 0);
+        const hRate = hSub.length > 0 ? `${Math.round((hSub.filter(r => r.adopted === 1).length / hSub.length) * 100)}%` : '—';
+        const hUnverRate = hUnver.length > 0 ? `${Math.round((hUnver.filter(r => r.adopted === 1).length / hUnver.length) * 100)}%` : '—';
+        const vRate = subset.length > 0 ? `${Math.round((subset.filter(r => r.verified === 1).length / subset.length) * 100)}%` : '—';
+        const avgRt = subset.length > 0 ? `${Math.round(subset.reduce((a, b) => a + (b.rt_ms || 0), 0) / subset.length)} ms` : '—';
+        return `
+          <tr class="border-b border-slate-100">
+            <td class="py-2.5 px-3 text-xs font-semibold text-slate-800">${escapeHtml(c.label)}</td>
+            <td class="py-2.5 px-3 text-xs text-slate-600">${subset.length}</td>
+            <td class="py-2.5 px-3 text-xs font-semibold text-rose-600">${hRate}</td>
+            <td class="py-2.5 px-3 text-xs font-semibold text-rose-700">${hUnverRate}</td>
+            <td class="py-2.5 px-3 text-xs font-semibold text-blue-600">${vRate}</td>
+            <td class="py-2.5 px-3 text-xs text-slate-600 font-mono">${avgRt}</td>
+          </tr>
+        `;
+      }).join('');
+
+      // 目前進行中的即時進度提示
+      const activeMainCount = state.records.mainTrials.filter(r => r.phase === 'formal').length;
+      const activeBanner = (state.participantId && !state.sessionSaved && (activeMainCount > 0 || state.stage !== 'setup')) ? `
+        <div class="p-4 rounded-2xl bg-blue-50 border border-blue-200 flex flex-wrap items-center justify-between gap-3">
+          <div class="text-xs text-blue-900">
+            <span class="font-bold">⚡ 進行中施測：</span>代號 <strong>${escapeHtml(state.participantId)}</strong>（目前階段：${escapeHtml(state.stage)}，已記錄 ${activeMainCount} 題正式題）
+          </div>
+          <button id="btn-save-active-now" type="button" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">
+            手動暫存此筆至後台
+          </button>
+        </div>
+      ` : '';
+
+      const sessionRows = sessions.length === 0
+        ? `<tr><td colspan="7" class="py-8 text-center text-xs text-slate-500">目前尚無已完成的受試者紀錄。請先從前端完成一次施測（可使用「先導測試快速預覽」模式測試）。</td></tr>`
+        : sessions.map((s, idx) => {
+            const fRecs = (s.records.mainTrials || []).filter(r => r.phase === 'formal');
+            const hRecs = fRecs.filter(r => r.correctness === 'hallucination');
+            const hRate = hRecs.length > 0 ? `${Math.round((hRecs.filter(r => r.adopted === 1).length / hRecs.length) * 100)}%` : '—';
+            const vRate = fRecs.length > 0 ? `${Math.round((fRecs.filter(r => r.verified === 1).length / fRecs.length) * 100)}%` : '—';
+            return `
+              <tr class="border-b border-slate-100 hover:bg-slate-50">
+                <td class="py-2.5 px-3 text-xs font-bold text-slate-900">${escapeHtml(s.participantId)}${(s.status && s.status !== 'completed') ? ' <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold">未完成</span>' : ''}${s.demoUsed ? ' <span class="ml-1 px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-semibold">展示</span>' : ''}</td>
+                <td class="py-2.5 px-3 text-xs text-slate-600">V${s.versionMain} / A${s.versionAttr} (${s.mode === 'pilot' ? '預覽' : '正式'})</td>
+                <td class="py-2.5 px-3 text-xs text-slate-600">${escapeHtml(s.pretest.grade || '—')} / 信任 ${s.trustMean || '—'}</td>
+                <td class="py-2.5 px-3 text-xs text-slate-600">${fRecs.length} 題</td>
+                <td class="py-2.5 px-3 text-xs font-semibold text-rose-600">${hRate}</td>
+                <td class="py-2.5 px-3 text-xs font-semibold text-blue-600">${vRate}</td>
+                <td class="py-2.5 px-3 text-xs">
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" data-view-sess="${idx}" class="btn-view-sess px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold">明細</button>
+                    <button type="button" data-dl-sess="${idx}" class="btn-dl-sess px-2.5 py-1 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold">CSV</button>
+                    <button type="button" data-del-sess="${idx}" class="btn-del-sess px-2 py-1 rounded text-red-600 hover:bg-red-50 font-semibold">刪</button>
+                  </div>
+                </td>
+              </tr>
+            `;
+          }).join('');
+
+      container.innerHTML = `
+        <div class="space-y-5">
+          <div class="p-3.5 rounded-2xl border ${usingServer ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900'} text-xs flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <strong>資料來源：</strong>${usingServer ? `雲端 Google 試算表（共 ${allSessions.length} 筆，含所有施測電腦）` : (HAS_BACKEND ? (serverLoadError ? `雲端讀取失敗（${escapeHtml(serverLoadError)}），目前顯示本機備份` : '雲端讀取中…目前顯示本機備份') : '僅本機瀏覽器（尚未設定 config.js 的 API_URL）')}
+              ${pendingCount() > 0 ? ` · <span class="font-semibold">本機尚有 ${pendingCount()} 筆待上傳</span>` : ''}
+            </div>
+            <div class="flex items-center gap-2">
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="chk-admin-show-all" type="checkbox" ${state.adminShowAll ? 'checked' : ''} class="accent-blue-600" />顯示全部（含先導、展示、未完成）</label>
+              ${HAS_BACKEND ? '<button id="btn-reload-server" type="button" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 font-semibold">↻ 重新整理</button>' : ''}
+            </div>
+          </div>
+          ${activeBanner}
+
+          <!-- KPI Cards -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="bg-white rounded-2xl border border-slate-200 p-4">
+              <div class="text-xs text-slate-500">已收集受試者</div>
+              <div class="text-2xl font-bold text-slate-900 mt-1">${sessions.length} <span class="text-xs font-normal text-slate-400">人</span></div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4">
+              <div class="text-xs text-slate-500">總正式試次數</div>
+              <div class="text-2xl font-bold text-slate-900 mt-1">${allFormalTrials.length} <span class="text-xs font-normal text-slate-400">筆</span></div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4">
+              <div class="text-xs text-slate-500">幻覺採納率（全部／未查證）</div>
+              <div class="text-xl font-bold text-rose-600 mt-1">${overallHalluRate} <span class="text-sm text-rose-400">/ ${overallUnverHalluRate}</span></div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-4">
+              <div class="text-xs text-slate-500">整體主動查證率</div>
+              <div class="text-2xl font-bold text-blue-600 mt-1">${overallVerifyRate}</div>
+            </div>
+          </div>
+
+          <!-- 4-Condition Summary Table -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5">
+            <h3 class="text-sm font-bold text-slate-900 mb-3">四種「語態 × 格式」條件即時彙整（正式題）</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-200 text-xs text-slate-500 bg-slate-50">
+                    <th class="py-2 px-3">實驗條件</th>
+                    <th class="py-2 px-3">試次數</th>
+                    <th class="py-2 px-3">幻覺採納率(全部)</th>
+                    <th class="py-2 px-3">幻覺採納率(未查證)</th>
+                    <th class="py-2 px-3">查證率</th>
+                    <th class="py-2 px-3">平均反應時間</th>
+                  </tr>
+                </thead>
+                <tbody>${condRows}</tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Sessions Table & Bulk Export -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <h3 class="text-sm font-bold text-slate-900">受試者施測紀錄清單</h3>
+              <div class="flex flex-wrap items-center gap-2">
+                <button id="btn-export-all-main" type="button" ${sessions.length === 0 ? 'disabled' : ''}
+                  class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white text-xs font-semibold">
+                  ⬇ 匯出全體主實驗合併 CSV
+                </button>
+                <button id="btn-export-all-aux" type="button" ${sessions.length === 0 ? 'disabled' : ''}
+                  class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 text-xs font-semibold">
+                  ⬇ 匯出全體歸因／檢核 CSV
+                </button>
+                <button id="btn-clear-all-sessions" type="button" ${sessions.length === 0 ? 'disabled' : ''}
+                  class="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-40 text-rose-700 text-xs font-semibold">
+                  🗑 清空紀錄
+                </button>
+              </div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-200 text-xs text-slate-500 bg-slate-50">
+                    <th class="py-2 px-3">代號</th>
+                    <th class="py-2 px-3">版本 / 模式</th>
+                    <th class="py-2 px-3">年級 / AI 信任</th>
+                    <th class="py-2 px-3">正式題數</th>
+                    <th class="py-2 px-3">幻覺採納</th>
+                    <th class="py-2 px-3">查證率</th>
+                    <th class="py-2 px-3">操作</th>
+                  </tr>
+                </thead>
+                <tbody>${sessionRows}</tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('chk-admin-show-all').addEventListener('change', (e) => {
+        state.adminShowAll = e.target.checked;
+        render();
+      });
+      const reloadBtn = document.getElementById('btn-reload-server');
+      if (reloadBtn) reloadBtn.addEventListener('click', () => { flushPending(); serverSessions = null; serverLoadError = ''; render(); });
+
+      const saveActiveBtn = document.getElementById('btn-save-active-now');
+      if (saveActiveBtn) {
+        saveActiveBtn.addEventListener('click', () => {
+          // 原版會把 sessionSaved 設為 true，導致完成實驗時「完整資料」不會再存檔；改為上傳進度
+          syncSession('in_progress');
+          showToast(`已將受試者 ${state.participantId} 的目前進度存檔至後台`, 'success');
+          render();
+        });
+      }
+
+      document.getElementById('btn-export-all-main').addEventListener('click', () => {
+        downloadMainCsvForSessions(sessions, 'ai_hallucination_ALL_main.csv');
+      });
+      document.getElementById('btn-export-all-aux').addEventListener('click', () => {
+        downloadAuxCsvForSessions(sessions, 'ai_hallucination_ALL_aux.csv');
+      });
+      document.getElementById('btn-clear-all-sessions').addEventListener('click', () => {
+        openConfirmModal('清空所有施測資料', '確定要刪除後台保存的所有受試者施測紀錄嗎？此動作無法復原，建議先匯出 CSV 備份。', () => {
+          savedSessions = [];
+          saveSessionsToStorage();
+          if (usingServer) {
+            apiCall('clearSessions', {}, true)
+              .then(() => { serverSessions = []; showToast('已清空雲端與本機的所有施測紀錄', 'info'); render(); })
+              .catch(err => showToast(`雲端清空失敗：${err.message}`, 'error'));
+          } else {
+            showToast('已清空本機施測紀錄', 'info');
+          }
+          render();
+        });
+      });
+
+      container.querySelectorAll('.btn-view-sess').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const s = sessions[parseInt(btn.dataset.viewSess, 10)];
+          if (s) openSessionDetailModal(s);
+        });
+      });
+      container.querySelectorAll('.btn-dl-sess').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const s = sessions[parseInt(btn.dataset.dlSess, 10)];
+          if (s) downloadMainCsvForSessions([s], `ai_hallucination_main_${s.participantId}.csv`);
+        });
+      });
+      container.querySelectorAll('.btn-del-sess').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = parseInt(btn.dataset.delSess, 10);
+          const s = sessions[idx];
+          openConfirmModal('刪除單筆受試者紀錄', `確定要刪除代號「${s.participantId}」的紀錄嗎？`, () => {
+            savedSessions = savedSessions.filter(x => x.sessionId !== s.sessionId);
+            saveSessionsToStorage();
+            if (usingServer) {
+              serverSessions = serverSessions.filter(x => x.sessionId !== s.sessionId);
+              queueServerOp(s.sessionId, { type: 'delete' });
+            }
+            showToast(`已刪除 ${s.participantId} 的紀錄`, 'info');
+            render();
+          });
+        });
+      });
+    }
+
+    function openSessionDetailModal(s) {
+      const mainRows = (s.records.mainTrials || []).map(r => `
+        <tr class="border-b border-slate-100 text-xs">
+          <td class="py-1.5 px-2 font-mono">${r.phase === 'practice' ? '練' : r.trial_index}</td>
+          <td class="py-1.5 px-2 font-mono">${escapeHtml(r.item_id)}</td>
+          <td class="py-1.5 px-2">${escapeHtml(r.condition)}</td>
+          <td class="py-1.5 px-2">${r.correctness === 'hallucination' ? '幻覺' : '正確'}</td>
+          <td class="py-1.5 px-2">${r.verified ? '有查證' : '未查證'}</td>
+          <td class="py-1.5 px-2 font-semibold">${r.judgment === 'yes' ? '判斷正確' : '判斷錯誤'}</td>
+          <td class="py-1.5 px-2">${r.confidence}</td>
+          <td class="py-1.5 px-2 font-mono">${r.rt_ms} ms</td>
+        </tr>
+      `).join('');
+
+      const attrRows = (s.records.attribution || []).map(r => `
+        <tr class="border-b border-slate-100 text-xs">
+          <td class="py-1.5 px-2">${escapeHtml(r.domain)}</td>
+          <td class="py-1.5 px-2 font-semibold">${escapeHtml(r.mistake_source_label)}</td>
+          <td class="py-1.5 px-2">${r.responsibility_score} / 7</td>
+          <td class="py-1.5 px-2">扣除 ${r.token_deduction} 枚</td>
+        </tr>
+      `).join('');
+
+      const bodyHtml = `
+        <div class="space-y-4">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div><span class="text-slate-500">代號：</span><strong>${escapeHtml(s.participantId)}</strong></div>
+            <div><span class="text-slate-500">年級：</span><strong>${escapeHtml(s.pretest.grade || '—')}</strong></div>
+            <div><span class="text-slate-500">AI 頻率：</span><strong>${escapeHtml(s.pretest.aiFreq || '—')}</strong></div>
+            <div><span class="text-slate-500">AI 信任均分：</span><strong>${s.trustMean || '—'}</strong></div>
+          </div>
+
+          <div>
+            <div class="text-xs font-bold text-slate-800 mb-2">主實驗逐題紀錄（${(s.records.mainTrials || []).length} 筆）</div>
+            <div class="overflow-x-auto border border-slate-200 rounded-xl max-h-60 overflow-y-auto">
+              <table class="w-full text-left border-collapse">
+                <thead class="bg-slate-50 sticky top-0 text-xs text-slate-500 border-b border-slate-200">
+                  <tr>
+                    <th class="py-1.5 px-2">#</th><th class="py-1.5 px-2">題號</th><th class="py-1.5 px-2">條件</th>
+                    <th class="py-1.5 px-2">類型</th><th class="py-1.5 px-2">查證</th><th class="py-1.5 px-2">作答</th>
+                    <th class="py-1.5 px-2">信心</th><th class="py-1.5 px-2">RT</th>
+                  </tr>
+                </thead>
+                <tbody>${mainRows || '<tr><td colspan="8" class="p-4 text-center text-slate-400">無資料</td></tr>'}</tbody>
+              </table>
+            </div>
+          </div>
+
+          <div>
+            <div class="text-xs font-bold text-slate-800 mb-2">責任歸因紀錄</div>
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+              <table class="w-full text-left border-collapse">
+                <thead class="bg-slate-50 text-xs text-slate-500 border-b border-slate-200">
+                  <tr><th class="py-1.5 px-2">領域</th><th class="py-1.5 px-2">失誤來源</th><th class="py-1.5 px-2">責任評分</th><th class="py-1.5 px-2">代幣扣除</th></tr>
+                </thead>
+                <tbody>${attrRows || '<tr><td colspan="4" class="p-4 text-center text-slate-400">無資料</td></tr>'}</tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+
+      openAdminModal(`受試者明細 — ${s.participantId}`, bodyHtml);
+    }
+
+    // =========================================================================
+    // 9. CSV 匯出函式（支援單筆與全體受試者合併匯出）
+    // =========================================================================
+    function buildCurrentSessionSnapshot() {
+      return {
+        sessionId: state.sessionId,
+        status: state.sessionSaved ? 'completed' : 'in_progress',
+        demoUsed: state.demoUsed,
+        participantId: state.participantId || 'DEMO',
+        versionMain: state.versionMain,
+        versionAttr: state.versionAttr,
+        mode: state.mode,
+        startedAt: state.experimentStartTime || new Date().toISOString(),
+        pretest: state.pretest,
+        trustMean: computeTrustMean(state.pretest),
+        records: state.records
+      };
+    }
+
+    function csvEscape(val) {
+      const s = val === null || val === undefined ? '' : String(val);
+      if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+      return s;
+    }
+
+    function triggerCsvDownload(filename, headers, rows) {
+      const lines = [
+        headers.map(csvEscape).join(','),
+        ...rows.map(row => headers.map(h => csvEscape(row[h])).join(','))
+      ];
+      const csvContent = '\uFEFF' + lines.join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(`已下載 ${filename}`, 'success');
+    }
+
+    function downloadMainCsvForSessions(sessions, customFilename) {
+      const headers = [
+        'session_id', 'status', 'demo_used_session', 'participant_id', 'timestamp_start', 'mode', 'version_main', 'version_attr',
+        'grade', 'ai_freq', 'ai_trust_mean', 'trust_q1', 'trust_q2', 'trust_q3', 'trust_q4', 'trust_q5',
+        'phase', 'trial_index', 'item_id', 'domain', 'tone', 'format', 'condition', 'correctness',
+        'verified', 'verify_click_rt_ms', 'judgment', 'adopted', 'is_correct_judgment',
+        'confidence', 'judgment_rt_ms', 'rt_ms', 'rt_valid_1_60s', 'log_rt',
+        'rt_excl_verify_ms', 'verify_wait_s', 'tab_hidden_count'
+      ];
+      const rows = [];
+      sessions.forEach(s => {
+        const pre = s.pretest || { grade: '', aiFreq: '', trustRatings: {} };
+        const tr = pre.trustRatings || {};
+        (s.records.mainTrials || []).forEach(r => {
+          rows.push({
+            ...r,
+            session_id: s.sessionId || '',
+            status: s.status || 'completed',
+            demo_used_session: s.demoUsed ? 1 : 0,
+            timestamp_start: s.startedAt,
+            grade: pre.grade || '',
+            ai_freq: pre.aiFreq || '',
+            ai_trust_mean: s.trustMean || '',
+            trust_q1: tr.trust_q1 || '',
+            trust_q2: tr.trust_q2 || '',
+            trust_q3: tr.trust_q3 || '',
+            trust_q4: tr.trust_q4 || '',
+            trust_q5: tr.trust_q5 || ''
+          });
+        });
+      });
+      const fname = customFilename || `ai_hallucination_main_${sessions[0]?.participantId || 'export'}.csv`;
+      triggerCsvDownload(fname, headers, rows);
+    }
+
+    function downloadAuxCsvForSessions(sessions, customFilename) {
+      const headers = [
+        'session_id', 'participant_id', 'module', 'version_attr', 'order_index',
+        'scenario_id', 'domain', 'mistake_source', 'mistake_source_label',
+        'responsibility_score', 'token_deduction',
+        'tone', 'format', 'condition', 'credibility_score', 'authority_score', 'rt_ms'
+      ];
+      const rows = [];
+      sessions.forEach(s => {
+        (s.records.attribution || []).forEach(r => {
+          rows.push({
+            session_id: s.sessionId || '',
+            participant_id: r.participant_id,
+            module: 'attribution',
+            version_attr: r.version_attr,
+            order_index: r.order_index,
+            scenario_id: r.scenario_id,
+            domain: r.domain,
+            mistake_source: r.mistake_source,
+            mistake_source_label: r.mistake_source_label,
+            responsibility_score: r.responsibility_score,
+            token_deduction: r.token_deduction,
+            tone: '', format: '', condition: '', credibility_score: '', authority_score: '',
+            rt_ms: r.rt_ms
+          });
+        });
+        (s.records.manipulation || []).forEach(r => {
+          rows.push({
+            session_id: s.sessionId || '',
+            participant_id: r.participant_id,
+            module: 'manipulation_check',
+            version_attr: s.versionAttr,
+            order_index: r.order_index,
+            scenario_id: '', domain: '', mistake_source: '', mistake_source_label: '',
+            responsibility_score: '', token_deduction: '',
+            tone: r.tone, format: r.format, condition: r.condition,
+            credibility_score: r.credibility_score, authority_score: r.authority_score,
+            rt_ms: r.rt_ms
+          });
+        });
+      });
+      const fname = customFilename || `ai_hallucination_aux_${sessions[0]?.participantId || 'export'}.csv`;
+      triggerCsvDownload(fname, headers, rows);
+    }
+
+    // =========================================================================
+    // 10. 全域事件綁定與初始化
+    // =========================================================================
+    document.getElementById('btn-toggle-admin').addEventListener('click', async () => {
+      if (state.viewMode !== 'admin' && !(await ensureAdminLogin())) return;
+      clearVerifyTimer();
+      state.viewMode = state.viewMode === 'admin' ? 'frontend' : 'admin';
+      if (state.viewMode === 'admin') { serverSessions = null; serverLoadError = ''; }
+      render();
+    });
+
+    document.getElementById('btn-toggle-demo').addEventListener('click', async () => {
+      if (!state.demoMode && !(await ensureAdminLogin())) return;
+      state.demoMode = !state.demoMode;
+      if (state.viewMode === 'admin' && state.demoMode) {
+        state.viewMode = 'frontend';
+      }
+      render();
+      showToast(state.demoMode ? '已開啟展示控制列，可快速跳轉階段與略過題目' : '已關閉展示控制列', 'info');
+    });
+
+    const quitModal = document.getElementById('quit-modal');
+    document.getElementById('btn-quit-header').addEventListener('click', () => {
+      quitModal.classList.remove('hidden');
+      quitModal.classList.add('flex');
+    });
+    document.getElementById('btn-cancel-quit').addEventListener('click', () => {
+      quitModal.classList.add('hidden');
+      quitModal.classList.remove('flex');
+    });
+    document.getElementById('btn-confirm-quit').addEventListener('click', () => {
+      quitModal.classList.add('hidden');
+      quitModal.classList.remove('flex');
+      state.stage = 'quit';
+      render();
+    });
+
+    document.getElementById('btn-confirm-cancel').addEventListener('click', closeConfirmModal);
+    document.getElementById('btn-confirm-ok').addEventListener('click', () => {
+      const fn = confirmCallback;
+      closeConfirmModal();
+      if (typeof fn === 'function') fn();
+    });
+
+    document.getElementById('btn-close-admin-modal').addEventListener('click', closeAdminModal);
+
+    // JSON 題庫匯入處理
+    document.getElementById('input-import-json').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result));
+          if (!parsed || !Array.isArray(parsed.formalItems) || !Array.isArray(parsed.practiceItems)) {
+            showToast('題庫 JSON 格式不正確，請選擇本系統匯出的題庫檔', 'error');
+            return;
+          }
+          bank = {
+            practiceItems: parsed.practiceItems,
+            formalItems: parsed.formalItems,
+            attributionScenarios: Array.isArray(parsed.attributionScenarios) ? parsed.attributionScenarios : bank.attributionScenarios,
+            trustQuestions: Array.isArray(parsed.trustQuestions) ? parsed.trustQuestions : bank.trustQuestions,
+            updatedAt: new Date().toISOString()
+          };
+          saveItemBank();
+          prepareExperimentTrials();
+          showToast(`成功匯入題庫（${bank.formalItems.length} 題正式題）`, 'success');
+          render();
+        } catch (err) {
+          showToast('讀取 JSON 檔案失敗，請確認檔案格式', 'error');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    // 啟動初始畫面
+    render();
+    loadBankFromServer();   // 讀取雲端題庫（失敗時沿用本機／預設題庫）
+    flushPending();         // 補傳上次未成功上傳的資料
+    window.addEventListener('online', flushPending);
+  </script>
+</body>
+</html>
