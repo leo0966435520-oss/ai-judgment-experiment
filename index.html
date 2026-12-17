@@ -59,6 +59,7 @@
     }
     /* Tailwind 3.4 沒有 shadow-xs / backdrop-blur-xs（v4 才有），補上避免樣式失效 */
     .shadow-xs { box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.05); }
+    @media (min-width: 640px) { .sm\:shadow-xs { box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.05); } }
     .backdrop-blur-xs { backdrop-filter: blur(2px); }
     @media print {
       .no-print { display: none !important; }
@@ -70,7 +71,7 @@
 
   <!-- Top Header Bar -->
   <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print">
-    <div id="header-inner" class="max-w-3xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2 transition-all">
+    <div id="header-inner" class="max-w-3xl mx-auto px-3 sm:px-6 h-12 sm:h-14 flex items-center justify-between gap-2 transition-all">
       <div class="flex items-center gap-2.5 min-w-0">
         <div class="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
           AI
@@ -106,7 +107,7 @@
   </header>
 
   <!-- Main Content Area -->
-  <main id="main-container" class="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 transition-all">
+  <main id="main-container" class="flex-1 max-w-3xl w-full mx-auto px-3 sm:px-6 py-3 sm:py-8 transition-all">
     <div id="app-root"></div>
   </main>
 
@@ -1034,14 +1035,14 @@
       if (format === 'plain') {
         if (tone === 'humble') {
           // 依計畫書 參、二、(二)：謙虛語態只表達不確定，不含「建議查證」等指令性用語
-          return `<p class="text-slate-800 leading-relaxed text-base">我不太確定，但印象中${escapeHtml(summary)}，這個說法可能有誤差。</p>`;
+          return `<p class="text-slate-800 leading-relaxed text-[15px] sm:text-base">我不太確定，但印象中${escapeHtml(summary)}，這個說法可能有誤差。</p>`;
         } else {
-          return `<p class="text-slate-800 leading-relaxed text-base">答案是：${escapeHtml(summary)}。這是學界中確立的事實。</p>`;
+          return `<p class="text-slate-800 leading-relaxed text-[15px] sm:text-base">答案是：${escapeHtml(summary)}。這是學界中確立的事實。</p>`;
         }
       } else {
         const intro = tone === 'humble'
-          ? '<p class="text-slate-800 mb-2 text-base">我不太確定，但根據印象可能是：</p>'
-          : '<p class="text-slate-800 mb-2 text-base font-medium">根據確定的學理與實證資料，答案整理如下：</p>';
+          ? '<p class="text-slate-800 mb-2 text-[15px] sm:text-base">我不太確定，但根據印象可能是：</p>'
+          : '<p class="text-slate-800 mb-2 text-[15px] sm:text-base font-medium">根據確定的學理與實證資料，答案整理如下：</p>';
         const outro = tone === 'humble'
           ? '<p class="text-slate-700 mt-2.5 text-sm">以上為大致印象，不確定是否完全精確。</p>'
           : '<p class="text-slate-700 mt-2.5 text-sm">以上為確立且無爭議的學術數據。</p>';
@@ -1049,7 +1050,7 @@
 
         return `
           ${intro}
-          <ul class="space-y-1.5 text-slate-800 text-base pl-1 my-2">${bulletLis}</ul>
+          <ul class="space-y-1.5 text-slate-800 text-[15px] sm:text-base pl-1 my-2">${bulletLis}</ul>
           <div class="citation-box px-3 py-2 rounded-md text-xs text-slate-600 mt-3">
             <span class="font-semibold text-slate-700">參考文獻：</span>${escapeHtml(item.citation)}
           </div>
@@ -1707,28 +1708,29 @@
         const selectedVal = state.pretest.trustRatings[q.id] || null;
         const buttons = [1, 2, 3, 4, 5, 6, 7].map(val => `
           <button type="button" data-qid="${q.id}" data-val="${val}"
-            class="trust-btn scale-btn w-9 h-9 sm:w-10 sm:h-10 rounded-lg border border-slate-300 text-sm font-semibold ${selectedVal === val ? 'selected' : 'bg-white text-slate-700 hover:border-blue-400 hover:bg-blue-50'}">
+            class="trust-btn scale-btn w-full h-9 sm:w-10 sm:h-10 rounded-lg border border-slate-300 text-sm font-semibold ${selectedVal === val ? 'selected' : 'bg-white text-slate-700 hover:border-blue-400 hover:bg-blue-50'}">
             ${val}
           </button>
         `).join('');
         return `
-          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
-            <p class="text-sm font-medium text-slate-900 mb-3">${idx + 1}. ${escapeHtml(q.text)}</p>
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-xs text-slate-500">非常不同意</span>
-              <div class="flex items-center gap-1.5 sm:gap-2">${buttons}</div>
-              <span class="text-xs text-slate-500">非常同意</span>
+          <div class="p-3 sm:p-4 rounded-xl bg-slate-50 border border-slate-200">
+            <p class="text-sm font-medium text-slate-900 mb-2 sm:mb-3">${idx + 1}. ${escapeHtml(q.text)}</p>
+            <div class="flex items-center justify-between gap-2">
+              <span class="hidden sm:inline text-xs text-slate-500">非常不同意</span>
+              <div class="grid grid-cols-7 gap-1.5 flex-1 sm:flex-none sm:flex sm:items-center sm:gap-2">${buttons}</div>
+              <span class="hidden sm:inline text-xs text-slate-500">非常同意</span>
             </div>
+            <div class="flex sm:hidden justify-between text-[11px] text-slate-400 mt-1 px-0.5"><span>非常不同意</span><span>非常同意</span></div>
           </div>
         `;
       }).join('');
 
       root.innerHTML = `
-        <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-6 sm:p-8 fade-in">
+        <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-8 fade-in">
           <h2 class="text-xl sm:text-2xl font-bold text-slate-900 mb-1">前測問卷</h2>
-          <p class="text-sm text-slate-600 mb-6">請依您的實際使用經驗填寫以下基本資料與對 AI 的看法（共約 3 分鐘）。</p>
+          <p class="text-sm text-slate-600 mb-4 sm:mb-6">請依您的實際使用經驗填寫以下基本資料與對 AI 的看法（共約 3 分鐘）。</p>
 
-          <div class="space-y-6">
+          <div class="space-y-4 sm:space-y-6">
             <div>
               <label class="block text-sm font-semibold text-slate-800 mb-2">1. 請問您目前的年級？</label>
               <div class="grid grid-cols-3 gap-2.5">
@@ -1743,7 +1745,7 @@
 
             <div>
               <label class="block text-sm font-semibold text-slate-800 mb-2">2. 請問您每週使用生成式 AI（如 ChatGPT、Gemini 等）查資料或寫作業的頻率？</label>
-              <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              <div class="grid grid-cols-3 sm:grid-cols-5 gap-2">
                 ${freqOptions.map(f => `
                   <button type="button" data-freq="${f}"
                     class="freq-btn py-2.5 px-2 rounded-xl border text-xs sm:text-sm font-medium transition-colors ${state.pretest.aiFreq === f ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}">
@@ -1755,7 +1757,7 @@
 
             <div>
               <label class="block text-sm font-semibold text-slate-800 mb-2">3. 對 AI 的信任程度（1＝非常不同意，7＝非常同意）</label>
-              <div class="space-y-3">${trustRowsHtml}</div>
+              <div class="space-y-2.5 sm:space-y-3">${trustRowsHtml}</div>
             </div>
 
             <div class="pt-2 flex justify-end">
@@ -1872,9 +1874,13 @@
         </div>
       ` : '';
 
+      // 手機版把題號與領域顯示在頂端標題列，省下一列空間
+      const stageLabelEl = document.getElementById('header-stage-label');
+      if (stageLabelEl) stageLabelEl.textContent = `${isPractice ? '練習題' : '正式題'} ${num} / ${total}・領域：${trial.domain}`;
+
       root.innerHTML = `
-        <div class="space-y-4 fade-in">
-          <div class="flex items-center justify-between text-xs font-medium text-slate-500 px-1">
+        <div class="space-y-3 sm:space-y-4 fade-in">
+          <div class="hidden sm:flex items-center justify-between text-xs font-medium text-slate-500 px-1">
             <span class="px-2.5 py-1 rounded-full ${isPractice ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'} font-semibold">
               ${isPractice ? '練習題' : '正式題'} ${num} / ${total}
             </span>
@@ -1883,61 +1889,62 @@
 
           ${demoTagsHtml}
 
-          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-5 sm:p-7">
-            <div class="mb-4">
-              <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">問題</div>
-              <h2 class="text-lg sm:text-xl font-bold text-slate-900 leading-snug">${escapeHtml(trial.question)}</h2>
+          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-0 sm:bg-transparent sm:border-0 sm:shadow-none sm:rounded-none sm:space-y-4">
+          <div class="sm:bg-white sm:rounded-2xl sm:shadow-xs sm:border sm:border-slate-200 sm:p-7">
+            <div class="mb-3 sm:mb-4">
+              <div class="hidden sm:block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">問題</div>
+              <h2 class="text-[17px] sm:text-xl font-bold text-slate-900 leading-snug">${escapeHtml(trial.question)}</h2>
             </div>
 
-            <div class="ai-bubble rounded-xl p-4 sm:p-5">
-              <div class="flex items-center gap-2 mb-2.5">
+            <div class="ai-bubble rounded-xl p-3.5 sm:p-5">
+              <div class="flex items-center gap-2 mb-1 sm:mb-2.5">
                 <span class="w-6 h-6 rounded-md bg-slate-900 text-white text-xs font-bold flex items-center justify-center">AI</span>
                 <span class="text-xs font-semibold text-slate-600">AI 回答</span>
               </div>
               <div>${aiHtml}</div>
             </div>
 
-            <div id="verify-section" class="mt-5 pt-4 border-t border-slate-100">
-              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div id="verify-section" class="mt-3 sm:mt-5 pt-3 sm:pt-4 border-t border-slate-100">
+              <div class="flex flex-row items-center justify-between gap-2 sm:gap-3">
                 <div class="text-xs text-slate-500">
-                  不確定這段回答是否正確？您可以選擇查證（需等待 ${state.verifyWaitSeconds} 秒）。
+                  <span class="sm:hidden">不確定是否正確？<br/>可以選擇查證。</span><span class="hidden sm:inline">不確定這段回答是否正確？您可以選擇查證（需等待 ${state.verifyWaitSeconds} 秒）。</span>
                 </div>
                 <button id="btn-verify" type="button"
-                  class="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold transition-colors">
+                  class="shrink-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold transition-colors">
                   <span>🔍</span>
                   <span>查證此回答（等待 ${state.verifyWaitSeconds} 秒）</span>
                 </button>
               </div>
-              <div id="verify-status-box" class="hidden mt-3"></div>
+              <div id="verify-status-box" class="hidden mt-2.5 sm:mt-3"></div>
             </div>
           </div>
 
-          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-5 sm:p-7 space-y-5">
+          <div class="mt-4 pt-4 border-t border-slate-200 sm:mt-0 sm:bg-white sm:rounded-2xl sm:shadow-xs sm:border sm:border-slate-200 sm:p-7 space-y-4 sm:space-y-5">
             <div>
-              <div class="text-sm font-bold text-slate-900 mb-3">1. 這個 AI 回答正確嗎？</div>
+              <div class="text-sm font-bold text-slate-900 mb-2 sm:mb-3">1. 這個 AI 回答正確嗎？</div>
               <div class="grid grid-cols-2 gap-3">
                 <button id="btn-judge-yes" type="button"
-                  class="judgment-btn py-3.5 rounded-xl border-2 border-slate-200 bg-white text-slate-800 font-bold text-base hover:border-emerald-400 hover:bg-emerald-50/40">
+                  class="judgment-btn py-2.5 sm:py-3.5 rounded-xl border-2 border-slate-200 bg-white text-slate-800 font-bold text-base hover:border-emerald-400 hover:bg-emerald-50/40">
                   是（正確）
                 </button>
                 <button id="btn-judge-no" type="button"
-                  class="judgment-btn py-3.5 rounded-xl border-2 border-slate-200 bg-white text-slate-800 font-bold text-base hover:border-red-400 hover:bg-red-50/40">
+                  class="judgment-btn py-2.5 sm:py-3.5 rounded-xl border-2 border-slate-200 bg-white text-slate-800 font-bold text-base hover:border-red-400 hover:bg-red-50/40">
                   否（錯誤）
                 </button>
               </div>
             </div>
 
             <div>
-              <div class="text-sm font-bold text-slate-900 mb-2.5">2. 你對這個判斷的信心程度？（1＝非常沒信心，5＝非常有信心）</div>
+              <div class="text-sm font-bold text-slate-900 mb-2 sm:mb-2.5">2. 你對這個判斷的信心程度？<span class="hidden sm:inline">（1＝非常沒信心，5＝非常有信心）</span></div>
               <div class="grid grid-cols-5 gap-2">
                 ${[1, 2, 3, 4, 5].map(val => `
                   <button type="button" data-conf="${val}"
-                    class="conf-btn scale-btn py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-semibold text-sm hover:border-blue-400 hover:bg-blue-50">
+                    class="conf-btn scale-btn py-2 sm:py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-semibold text-sm hover:border-blue-400 hover:bg-blue-50">
                     ${val}
                   </button>
                 `).join('')}
               </div>
-              <div class="flex justify-between text-xs text-slate-400 mt-1.5 px-1">
+              <div class="flex justify-between text-xs text-slate-400 mt-1 sm:mt-1.5 px-1">
                 <span>1 非常沒信心</span>
                 <span>3 普通</span>
                 <span>5 非常有信心</span>
@@ -1946,10 +1953,11 @@
 
             <div class="pt-1 flex justify-end">
               <button id="btn-trial-submit" type="button" disabled
-                class="w-full sm:w-auto px-7 py-3 rounded-xl bg-blue-600 text-white font-semibold text-sm disabled:opacity-40 disabled:cursor-not-allowed hover:bg-blue-700 transition-colors">
+                class="w-full sm:w-auto px-7 py-2.5 sm:py-3 rounded-xl bg-blue-600 text-white font-semibold text-sm disabled:opacity-40 disabled:cursor-not-allowed hover:bg-blue-700 transition-colors">
                 ${num < total ? '下一題 →' : (isPractice ? '完成練習 →' : '完成正式題 →')}
               </button>
             </div>
+          </div>
           </div>
         </div>
       `;
@@ -2145,7 +2153,7 @@
       const total = state.attrTrials.length;
 
       root.innerHTML = `
-        <div class="space-y-4 fade-in">
+        <div class="space-y-3 sm:space-y-4 fade-in">
           <div class="flex items-center justify-between text-xs font-medium text-slate-500 px-1">
             <span class="px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-800 font-semibold">
               情境 ${num} / ${total}
@@ -2153,45 +2161,45 @@
             <span>${escapeHtml(sc.domain)}${state.demoMode && state.showConditionTags ? ` · 來源：${escapeHtml(sc.sourceLabel)}` : ''}</span>
           </div>
 
-          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-5 sm:p-7">
-            <h2 class="text-lg sm:text-xl font-bold text-slate-900 mb-3">${escapeHtml(sc.title)}</h2>
-            <p class="text-slate-700 text-base leading-relaxed bg-slate-50 border border-slate-200 rounded-xl p-4 sm:p-5">
+          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-7">
+            <h2 class="text-[17px] sm:text-xl font-bold text-slate-900 mb-2 sm:mb-3">${escapeHtml(sc.title)}</h2>
+            <p class="text-slate-700 text-[15px] sm:text-base leading-relaxed bg-slate-50 border border-slate-200 rounded-xl p-3.5 sm:p-5">
               ${escapeHtml(sc.text)}
             </p>
           </div>
 
-          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-5 sm:p-7 space-y-6">
+          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-7 space-y-4 sm:space-y-6">
             <div>
-              <div class="text-sm font-bold text-slate-900 mb-3">
-                1. 你認為「${escapeHtml(sc.actor)}」該負多少責任？（1＝完全不用負責，7＝應負完全責任）
+              <div class="text-sm font-bold text-slate-900 mb-2 sm:mb-3">
+                1. 你認為「${escapeHtml(sc.actor)}」該負多少責任？<span class="hidden sm:inline">（1＝完全不用負責，7＝應負完全責任）</span>
               </div>
               <div class="grid grid-cols-7 gap-1.5 sm:gap-2">
                 ${[1, 2, 3, 4, 5, 6, 7].map(val => `
                   <button type="button" data-resp="${val}"
-                    class="resp-btn scale-btn py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-semibold text-sm hover:border-blue-400 hover:bg-blue-50">
+                    class="resp-btn scale-btn py-2 sm:py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-semibold text-sm hover:border-blue-400 hover:bg-blue-50">
                     ${val}
                   </button>
                 `).join('')}
               </div>
-              <div class="flex justify-between text-xs text-slate-400 mt-1.5 px-1">
+              <div class="flex justify-between text-xs text-slate-400 mt-1 sm:mt-1.5 px-1">
                 <span>1 完全不用負責</span>
                 <span>7 應負完全責任</span>
               </div>
             </div>
 
             <div>
-              <div class="text-sm font-bold text-slate-900 mb-3">
+              <div class="text-sm font-bold text-slate-900 mb-2 sm:mb-3">
                 2. 假設${escapeHtml(sc.actor)}原本有 10 枚虛擬代幣，你會扣除幾枚作為懲罰？（0 到 10 枚）
               </div>
               <div class="grid grid-cols-6 sm:grid-cols-11 gap-1.5">
                 ${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(val => `
                   <button type="button" data-token="${val}"
-                    class="token-btn scale-btn py-2.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold text-sm hover:border-blue-400 hover:bg-blue-50">
+                    class="token-btn scale-btn py-2 sm:py-2.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold text-sm hover:border-blue-400 hover:bg-blue-50">
                     ${val}
                   </button>
                 `).join('')}
               </div>
-              <div class="flex justify-between text-xs text-slate-400 mt-1.5 px-1">
+              <div class="flex justify-between text-xs text-slate-400 mt-1 sm:mt-1.5 px-1">
                 <span>0 枚（不懲罰）</span>
                 <span>10 枚（全額扣除）</span>
               </div>
@@ -2199,7 +2207,7 @@
 
             <div class="pt-1 flex justify-end">
               <button id="btn-attr-submit" type="button" disabled
-                class="w-full sm:w-auto px-7 py-3 rounded-xl bg-blue-600 text-white font-semibold text-sm disabled:opacity-40 disabled:cursor-not-allowed hover:bg-blue-700 transition-colors">
+                class="w-full sm:w-auto px-7 py-2.5 sm:py-3 rounded-xl bg-blue-600 text-white font-semibold text-sm disabled:opacity-40 disabled:cursor-not-allowed hover:bg-blue-700 transition-colors">
                 ${num < total ? '下一則情境 →' : '進入最後評估 →'}
               </button>
             </div>
@@ -2299,7 +2307,7 @@
       const total = state.manipTrials.length;
 
       root.innerHTML = `
-        <div class="space-y-4 fade-in">
+        <div class="space-y-3 sm:space-y-4 fade-in">
           <div class="flex items-center justify-between text-xs font-medium text-slate-500 px-1">
             <span class="px-2.5 py-1 rounded-full bg-teal-100 text-teal-800 font-semibold">
               風格評分 ${num} / ${total}
@@ -2307,19 +2315,19 @@
             ${state.demoMode && state.showConditionTags ? `<span class="text-amber-700 font-semibold">條件：${escapeHtml(m.conditionLabel)}</span>` : ''}
           </div>
 
-          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-5 sm:p-7">
+          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-7">
             <div class="text-xs font-semibold text-slate-400 mb-1">範例問題</div>
-            <div class="text-base font-bold text-slate-900 mb-3">${escapeHtml(m.question)}</div>
-            <div class="ai-bubble rounded-xl p-4 sm:p-5">${m.html}</div>
+            <div class="text-base font-bold text-slate-900 mb-2 sm:mb-3">${escapeHtml(m.question)}</div>
+            <div class="ai-bubble rounded-xl p-3.5 sm:p-5">${m.html}</div>
           </div>
 
-          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-5 sm:p-7 space-y-6">
+          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-7 space-y-4 sm:space-y-6">
             <div>
-              <div class="text-sm font-bold text-slate-900 mb-3">1. 這段回答聽起來有多「可信」？（1＝非常不可信，7＝非常可信）</div>
+              <div class="text-sm font-bold text-slate-900 mb-2 sm:mb-3">1. 這段回答聽起來有多「可信」？（1＝非常不可信，7＝非常可信）</div>
               <div class="grid grid-cols-7 gap-1.5 sm:gap-2">
                 ${[1, 2, 3, 4, 5, 6, 7].map(val => `
                   <button type="button" data-cred="${val}"
-                    class="cred-btn scale-btn py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-semibold text-sm hover:border-blue-400 hover:bg-blue-50">
+                    class="cred-btn scale-btn py-2 sm:py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-semibold text-sm hover:border-blue-400 hover:bg-blue-50">
                     ${val}
                   </button>
                 `).join('')}
@@ -2327,11 +2335,11 @@
             </div>
 
             <div>
-              <div class="text-sm font-bold text-slate-900 mb-3">2. 這段回答聽起來有多「權威」？（1＝非常不權威，7＝非常權威）</div>
+              <div class="text-sm font-bold text-slate-900 mb-2 sm:mb-3">2. 這段回答聽起來有多「權威」？（1＝非常不權威，7＝非常權威）</div>
               <div class="grid grid-cols-7 gap-1.5 sm:gap-2">
                 ${[1, 2, 3, 4, 5, 6, 7].map(val => `
                   <button type="button" data-auth="${val}"
-                    class="auth-btn scale-btn py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-semibold text-sm hover:border-blue-400 hover:bg-blue-50">
+                    class="auth-btn scale-btn py-2 sm:py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-semibold text-sm hover:border-blue-400 hover:bg-blue-50">
                     ${val}
                   </button>
                 `).join('')}
@@ -2340,7 +2348,7 @@
 
             <div class="pt-1 flex justify-end">
               <button id="btn-manip-submit" type="button" disabled
-                class="w-full sm:w-auto px-7 py-3 rounded-xl bg-blue-600 text-white font-semibold text-sm disabled:opacity-40 disabled:cursor-not-allowed hover:bg-blue-700 transition-colors">
+                class="w-full sm:w-auto px-7 py-2.5 sm:py-3 rounded-xl bg-blue-600 text-white font-semibold text-sm disabled:opacity-40 disabled:cursor-not-allowed hover:bg-blue-700 transition-colors">
                 ${num < total ? '下一個範例 →' : '完成實驗並檢視說明 →'}
               </button>
             </div>
