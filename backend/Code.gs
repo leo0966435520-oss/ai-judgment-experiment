@@ -120,6 +120,7 @@ function sheet_(name, headers) {
 
 // 分析用分頁：程式新增欄位後，自動補齊既有分頁的標題列
 function flatSheet_(name, headers) {
+  headers = headers.map(label_); // 試算表標題顯示中文
   var sh = sheet_(name, headers);
   if (sh.getMaxColumns() < headers.length) sh.insertColumnsAfter(sh.getMaxColumns(), headers.length - sh.getMaxColumns());
   var range = sh.getRange(1, 1, 1, headers.length);
@@ -148,7 +149,7 @@ function replaceRows_(name, headers, sessionId, objects) {
 function sessionSheet_() {
   var headers = SESSION_HEADERS.slice();
   for (var i = 1; i <= JSON_COLS; i++) headers.push('json_' + i);
-  return sheet_('sessions', headers);
+  return flatSheet_('sessions', headers);
 }
 
 function findRow_(sh, sessionId) {
@@ -280,3 +281,107 @@ function writeBank_(bank) {
   sh.clear();
   sh.getRange(1, 1, 1, parts.length + 1).setNumberFormat('@').setValues([['bank'].concat(parts)]);
 }
+
+// ---------- 試算表標題的中文名稱（程式內部仍用英文欄位名） ----------
+var LABELS = {
+  session_id: '場次編號',
+  participant_id: '受試者代號',
+  status: '完成狀態',
+  mode: '施測模式',
+  version_main: '主實驗版本',
+  version_attr: '責任歸因版本',
+  demo_used: '是否開過展示模式',
+  demo_used_session: '是否開過展示模式',
+  started_at: '開始時間（UTC）',
+  updated_at: '最後更新時間（UTC）',
+  completed_at: '完成時間（UTC）',
+  formal_count: '正式題完成數',
+  hallu_adoption_rate: '錯誤資訊採信率',
+  verify_rate: '查證率',
+  json_1: '完整備份1',
+  json_2: '完整備份2',
+  json_3: '完整備份3',
+  json_4: '完整備份4',
+  json_5: '完整備份5',
+  json_6: '完整備份6',
+  grade: '年級',
+  ai_freq: 'AI使用頻率',
+  ai_trust_mean: 'AI信任平均分數',
+  trust_q1: 'AI信任第1題',
+  trust_q2: 'AI信任第2題',
+  trust_q3: 'AI信任第3題',
+  trust_q4: 'AI信任第4題',
+  trust_q5: 'AI信任第5題',
+  phase: '階段（練習／正式）',
+  trial_index: '題序',
+  item_id: '題號',
+  domain: '領域',
+  tone: '語氣',
+  format: '格式',
+  condition: '實驗條件',
+  correctness: 'AI回答正誤',
+  verified: '是否查證',
+  verify_click_rt_ms: '按下查證的時間（毫秒）',
+  judgment: '受試者判斷',
+  adopted: '是否採信',
+  is_correct_judgment: '是否答對',
+  confidence: '信心分數',
+  judgment_rt_ms: '選擇判斷的時間（毫秒）',
+  rt_ms: '答題時間（毫秒）',
+  rt_valid_1_60s: '答題時間是否在1至60秒',
+  log_rt: '答題時間對數',
+  rt_excl_verify_ms: '答題時間_扣除查證等待（毫秒）',
+  verify_wait_s: '查證等待秒數',
+  tab_hidden_count: '離開頁面次數',
+  trial_started_at: '該題開始時間（UTC）',
+  trial_submitted_at: '該題送出時間（UTC）',
+  elapsed_since_start_s: '距實驗開始秒數',
+  elapsed_since_formal_s: '距正式題開始秒數',
+  tab_hidden_ms: '離開頁面時間（毫秒）',
+  fast_under_1s: '是否不到1秒作答',
+  same_judgment_streak: '連續相同判斷題數',
+  same_confidence_streak: '連續相同信心題數',
+  same_response_streak: '連續判斷與信心皆相同題數',
+  module: '測驗部分',
+  order_index: '出現順序',
+  scenario_id: '情境編號',
+  mistake_source: '錯誤來源代碼',
+  mistake_source_label: '錯誤來源',
+  responsibility_score: '責任分數',
+  token_deduction: '扣除代幣數',
+  credibility_score: '可信度分數',
+  authority_score: '權威感分數',
+  data_complete: '資料是否完整',
+  attribution_count: '責任歸因完成數',
+  manipulation_count: '風格評分完成數',
+  total_duration_s: '總時間（秒）',
+  consent_duration_s: '同意書時間（秒）',
+  pretest_duration_s: '前測時間（秒）',
+  practice_intro_duration_s: '練習說明時間（秒）',
+  practice_duration_s: '練習題時間（秒）',
+  formal_intro_duration_s: '正式題說明時間（秒）',
+  formal_duration_s: '正式題時間（秒）',
+  attr_intro_duration_s: '責任歸因說明時間（秒）',
+  attribution_duration_s: '責任歸因時間（秒）',
+  manip_intro_duration_s: '風格評分說明時間（秒）',
+  manipulation_duration_s: '風格評分時間（秒）',
+  rt_median_ms: '答題時間中位數（毫秒）',
+  rt_excl_verify_median_ms: '扣除查證等待_中位數（毫秒）',
+  rt_excl_verify_median_first_half_ms: '扣除查證等待_前半中位數（毫秒）',
+  rt_excl_verify_median_second_half_ms: '扣除查證等待_後半中位數（毫秒）',
+  accuracy_first_half: '前半答對率',
+  accuracy_second_half: '後半答對率',
+  verify_rate_first_half: '前半查證率',
+  verify_rate_second_half: '後半查證率',
+  fast_under_1s_count: '不到1秒作答題數',
+  max_same_judgment_streak: '最長連續相同判斷題數',
+  max_same_confidence_streak: '最長連續相同信心題數',
+  max_same_response_streak: '最長連續判斷與信心皆相同題數',
+  tab_hidden_total_count: '離開頁面總次數',
+  tab_hidden_total_s: '離開頁面總秒數'
+};
+
+function label_(k) { return LABELS[k] || k; }
+
+// 手動執行一次即可更新現有分頁的標題列（不影響資料）
+function updateHeaders() { sessionSheet_(); flatSheet_('main_trials', MAIN_HEADERS); flatSheet_('aux_trials', AUX_HEADERS); flatSheet_('session_summary', SUMMARY_HEADERS); }
