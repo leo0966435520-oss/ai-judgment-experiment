@@ -28,14 +28,14 @@ var MAIN_HEADERS = [
   'rt_excl_verify_ms', 'verify_wait_s', 'tab_hidden_count',
   // 新欄位一律加在最後面，舊資料才不會錯位
   'trial_started_at', 'trial_submitted_at', 'elapsed_since_start_s', 'elapsed_since_formal_s',
-  'tab_hidden_ms', 'fast_under_1s', 'same_judgment_streak', 'same_confidence_streak', 'same_response_streak'
+  'tab_hidden_ms', 'fast_under_1s', 'same_judgment_streak', 'same_confidence_streak', 'same_response_streak', 'first_action_ms', 'action_timeline', 'ai_response_text'
 ];
 var AUX_HEADERS = [
   'session_id', 'participant_id', 'module', 'version_attr', 'order_index',
   'scenario_id', 'domain', 'mistake_source', 'mistake_source_label',
   'responsibility_score', 'token_deduction',
   'tone', 'format', 'condition', 'credibility_score', 'authority_score', 'rt_ms',
-  'trial_started_at', 'trial_submitted_at', 'elapsed_since_start_s', 'elapsed_since_formal_s'
+  'trial_started_at', 'trial_submitted_at', 'elapsed_since_start_s', 'elapsed_since_formal_s', 'first_action_ms', 'action_timeline', 'ai_response_text'
 ];
 var SUMMARY_HEADERS = [
   'session_id', 'participant_id', 'status', 'mode', 'version_main',
@@ -48,7 +48,7 @@ var SUMMARY_HEADERS = [
   'max_same_response_streak', 'tab_hidden_total_count', 'tab_hidden_total_s'
 ];
 // 以純文字存放，避免代號 001 變成 1、時間被自動轉格式、correctness 的 true 變成布林值
-var TEXT_COLS = ['session_id', 'participant_id', 'started_at', 'completed_at', 'trial_started_at', 'trial_submitted_at', 'correctness'];
+var TEXT_COLS = ['session_id', 'participant_id', 'started_at', 'completed_at', 'trial_started_at', 'trial_submitted_at', 'correctness', 'action_timeline', 'ai_response_text'];
 
 function doGet() {
   return json_({ ok: true, service: 'ai-hallucination-experiment', time: new Date().toISOString() });
@@ -283,7 +283,7 @@ function writeBank_(bank) {
 }
 
 // ---------- 試算表標題的中文名稱（程式內部仍用英文欄位名） ----------
-var LABELS = {
+var LABELS = { first_action_ms: '看到題目到第一次動作（毫秒）', action_timeline: '作答過程時間軸', ai_response_text: '當時看到的AI回答全文',
   session_id: '場次編號',
   participant_id: '受試者代號',
   status: '完成狀態',
