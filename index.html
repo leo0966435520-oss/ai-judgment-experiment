@@ -1190,9 +1190,11 @@
       if (document.hidden) {
         ts.tabHiddenCount = (ts.tabHiddenCount || 0) + 1;
         ts.hiddenSince = Date.now();
+        logEvent(ts, '離開頁面', false);
       } else if (ts.hiddenSince) {
         ts.tabHiddenMs = (ts.tabHiddenMs || 0) + (Date.now() - ts.hiddenSince);
         ts.hiddenSince = null;
+        logEvent(ts, '回到頁面', false);
       }
     });
 
@@ -1205,6 +1207,32 @@
       if (t.current) t.durations[t.current] = (t.durations[t.current] || 0) + (now - t.enteredAt);
       t.current = state.stage;
       t.enteredAt = now;
+    }
+
+    // ---- 作答過程紀錄 ----
+    // 記下「第幾秒做了什麼」；isAction = false 的事件（如離開頁面）不算受試者的第一次動作
+    function logEvent(ts, text, isAction = true) {
+      const ms = Math.round(performance.now() - ts.shownAt);
+      if (!ts.events) ts.events = [];
+      ts.events.push(`${(ms / 1000).toFixed(1)}秒 ${text}`);
+      if (isAction && ts.firstActionMs === undefined) ts.firstActionMs = ms;
+    }
+
+    // 選項有變動才記錄：第一次是「選」，之後是「改選」；重複點同一個選項不算
+    function logChoice(ts, name, oldVal, newVal, label) {
+      if (oldVal === newVal) return;
+      logEvent(ts, `${oldVal === null ? '選' : '改選'}${name}${label === undefined ? newVal : label}`);
+    }
+
+    function processFields(ts) {
+      return { first_action_ms: ts.firstActionMs === undefined ? '' : ts.firstActionMs, action_timeline: (ts.events || []).join(' → ') };
+    }
+
+    // 把畫面上的 AI 回答轉成純文字存檔（含參考文獻）
+    function aiHtmlToText(html) {
+      const box = document.createElement('div');
+      box.innerHTML = html;
+      return Array.from(box.querySelectorAll('p, li, .citation-box')).map(el => el.textContent.replace(/\s+/g, ' ').trim()).join(' ');
     }
 
     // 該題開始／送出的時刻（UTC），以及開始作答時距離實驗開始、正式題開始已過幾秒
@@ -1814,7 +1842,7 @@
           <h2 class="text-xl sm:text-2xl font-bold text-slate-900 mb-4">研究參與知情同意書</h2>
           <div class="space-y-3.5 text-sm text-slate-700 leading-relaxed bg-slate-50 border border-slate-200 rounded-xl p-5 mb-6">
             <p><strong class="text-slate-900">1. 研究目的與流程：</strong>本專題研究旨在探討高中生如何閱讀並判斷 AI 生成的知識性回答，以及對不同決策情境的看法。整個過程包含簡短前測問卷、練習題、知識回答判斷、情境評估與事後說明，總計約需 <strong>25 分鐘</strong>。</p>
-            <p><strong class="text-slate-900">2. 匿名與隱私保護：</strong>本研究全程僅使用受試者代號（<code class="px-1.5 py-0.5 bg-white border border-slate-200 rounded text-xs">${escapeHtml(state.participantId)}</code>），絕不記錄您的真實姓名或個人聯絡方式。蒐集之資料僅供學術專題統計分析使用。</p>
+            <p><strong class="text-slate-900">2. 匿名與隱私保護：</strong>本研究全程僅使用受試者代號（<code class="px-1.5 py-0.5 bg-white border border-slate-200 rounded text-xs">${escapeHtml(state.participantId)}</code>），絕不記錄您的真實姓名或個人聯絡方式。系統會記錄您的作答時間與操作過程（如修改答案、查看資料），不會錄影或錄音。蒐集之資料僅供學術專題統計分析使用。</p>
             <p><strong class="text-slate-900">3. 自願參與與退出權利：</strong>您的參與完全出於自願。實驗過程中若感到任何不適或不想繼續，可隨時點擊右上角「退出」中止作答，絕不會影響您的在校成績或任何權益。</p>
             <p><strong class="text-slate-900">4. 未滿 18 歲參與確認：</strong>若您未滿 18 歲，請確認您已於施測前繳交由家長或監護人簽署之家長同意書。</p>
             <p><strong class="text-slate-900">5. 事後說明：</strong>實驗結束後，系統將提供完整的研究說明與所有題目的正確解答，以確保您獲得正確的知識資訊。</p>
@@ -2122,6 +2150,7 @@
 
         ts.verified = true;
         ts.verifyClickedAt = performance.now();
+        logEvent(ts, '按查證');
         ts.verifyingInProgress = true;
         ts.verifyRemaining = state.verifyWaitSeconds;
 
@@ -2155,6 +2184,7 @@
             clearVerifyTimer();
             ts.verifyingInProgress = false;
             ts.verifyCompleted = true;
+            logEvent(ts, '查證資料出現', false);
             verifyBtn.innerHTML = '<span>✓</span><span>已查證</span>';
             verifyBox.innerHTML = `
               <div class="p-3.5 rounded-xl bg-gray-50 border border-gray-300 text-sm text-gray-800 fade-in">
@@ -2171,6 +2201,7 @@
       });
 
       yesBtn.addEventListener('click', () => {
+        logChoice(state.currentTrialState, '', state.currentTrialState.judgment, 'yes', '「' + yesBtn.textContent.replace(/\s+/g, ' ').trim() + '」');
         state.currentTrialState.judgment = 'yes';
         state.currentTrialState.judgmentAt = performance.now();
         yesBtn.classList.add('selected-yes');
@@ -2179,6 +2210,7 @@
       });
 
       noBtn.addEventListener('click', () => {
+        logChoice(state.currentTrialState, '', state.currentTrialState.judgment, 'no', '「' + noBtn.textContent.replace(/\s+/g, ' ').trim() + '」');
         state.currentTrialState.judgment = 'no';
         state.currentTrialState.judgmentAt = performance.now();
         noBtn.classList.add('selected-no');
@@ -2188,7 +2220,9 @@
 
       confBtns.forEach(btn => {
         btn.addEventListener('click', () => {
-          state.currentTrialState.confidence = parseInt(btn.dataset.conf, 10);
+          const conf = parseInt(btn.dataset.conf, 10);
+          logChoice(state.currentTrialState, '信心', state.currentTrialState.confidence, conf);
+          state.currentTrialState.confidence = conf;
           confBtns.forEach(b => b.classList.remove('selected'));
           btn.classList.add('selected');
           updateSubmitEnabled();
@@ -2198,6 +2232,7 @@
       submitBtn.addEventListener('click', () => {
         const ts = state.currentTrialState;
         if (!ts.judgment || !ts.confidence || ts.verifyingInProgress) return;
+        logEvent(ts, '送出');
         const submitAt = performance.now();
         const rtMs = Math.round(submitAt - ts.shownAt);
         const judgmentRtMs = Math.round((ts.judgmentAt || submitAt) - ts.shownAt);
@@ -2242,7 +2277,9 @@
           demo_used: state.demoMode ? 1 : 0,
           ...trialTimeFields(ts.startedAtMs),
           tab_hidden_ms: ts.tabHiddenMs || 0,
-          fast_under_1s: rtMs < 1000 ? 1 : 0
+          fast_under_1s: rtMs < 1000 ? 1 : 0,
+          ...processFields(ts),
+          ai_response_text: aiHtmlToText(aiHtml)
         };
         state.records.mainTrials.push(record);
         // 連續作答長度只在同一階段（練習／正式）內累計
@@ -2379,7 +2416,9 @@
 
       respBtns.forEach(btn => {
         btn.addEventListener('click', () => {
-          state.currentAttrState.responsibility = parseInt(btn.dataset.resp, 10);
+          const val = parseInt(btn.dataset.resp, 10);
+          logChoice(state.currentAttrState, '責任', state.currentAttrState.responsibility, val);
+          state.currentAttrState.responsibility = val;
           respBtns.forEach(b => b.classList.remove('selected'));
           btn.classList.add('selected');
           checkReady();
@@ -2388,7 +2427,9 @@
 
       tokenBtns.forEach(btn => {
         btn.addEventListener('click', () => {
-          state.currentAttrState.tokenDeduction = parseInt(btn.dataset.token, 10);
+          const val = parseInt(btn.dataset.token, 10);
+          logChoice(state.currentAttrState, '扣幣', state.currentAttrState.tokenDeduction, val);
+          state.currentAttrState.tokenDeduction = val;
           tokenBtns.forEach(b => b.classList.remove('selected'));
           btn.classList.add('selected');
           checkReady();
@@ -2397,6 +2438,7 @@
 
       submitBtn.addEventListener('click', () => {
         const rtMs = Math.round(performance.now() - state.currentAttrState.shownAt);
+        logEvent(state.currentAttrState, '送出');
         state.records.attribution.push({
           participant_id: state.participantId,
           version_attr: state.versionAttr,
@@ -2408,7 +2450,8 @@
           responsibility_score: state.currentAttrState.responsibility,
           token_deduction: state.currentAttrState.tokenDeduction,
           rt_ms: rtMs,
-          ...trialTimeFields(state.currentAttrState.startedAtMs)
+          ...trialTimeFields(state.currentAttrState.startedAtMs),
+          ...processFields(state.currentAttrState)
         });
 
         if (state.currentAttrIdx + 1 < total) {
@@ -2521,7 +2564,9 @@
 
       credBtns.forEach(btn => {
         btn.addEventListener('click', () => {
-          state.currentManipState.credibility = parseInt(btn.dataset.cred, 10);
+          const val = parseInt(btn.dataset.cred, 10);
+          logChoice(state.currentManipState, '可信度', state.currentManipState.credibility, val);
+          state.currentManipState.credibility = val;
           credBtns.forEach(b => b.classList.remove('selected'));
           btn.classList.add('selected');
           checkReady();
@@ -2530,7 +2575,9 @@
 
       authBtns.forEach(btn => {
         btn.addEventListener('click', () => {
-          state.currentManipState.authority = parseInt(btn.dataset.auth, 10);
+          const val = parseInt(btn.dataset.auth, 10);
+          logChoice(state.currentManipState, '權威感', state.currentManipState.authority, val);
+          state.currentManipState.authority = val;
           authBtns.forEach(b => b.classList.remove('selected'));
           btn.classList.add('selected');
           checkReady();
@@ -2539,6 +2586,7 @@
 
       submitBtn.addEventListener('click', () => {
         const rtMs = Math.round(performance.now() - state.currentManipState.shownAt);
+        logEvent(state.currentManipState, '送出');
         state.records.manipulation.push({
           participant_id: state.participantId,
           order_index: num,
@@ -2548,7 +2596,9 @@
           credibility_score: state.currentManipState.credibility,
           authority_score: state.currentManipState.authority,
           rt_ms: rtMs,
-          ...trialTimeFields(state.currentManipState.startedAtMs)
+          ...trialTimeFields(state.currentManipState.startedAtMs),
+          ...processFields(state.currentManipState),
+          ai_response_text: aiHtmlToText(m.html)
         });
 
         if (state.currentManipIdx + 1 < total) {
@@ -3753,7 +3803,8 @@
         'confidence', 'judgment_rt_ms', 'rt_ms', 'rt_valid_1_60s', 'log_rt',
         'rt_excl_verify_ms', 'verify_wait_s', 'tab_hidden_count',
         'trial_started_at', 'trial_submitted_at', 'elapsed_since_start_s', 'elapsed_since_formal_s',
-        'tab_hidden_ms', 'fast_under_1s', 'same_judgment_streak', 'same_confidence_streak', 'same_response_streak'
+        'tab_hidden_ms', 'fast_under_1s', 'same_judgment_streak', 'same_confidence_streak', 'same_response_streak',
+        'first_action_ms', 'action_timeline', 'ai_response_text'
       ];
       const rows = [];
       sessions.forEach(s => {
@@ -3787,11 +3838,13 @@
         'scenario_id', 'domain', 'mistake_source', 'mistake_source_label',
         'responsibility_score', 'token_deduction',
         'tone', 'format', 'condition', 'credibility_score', 'authority_score', 'rt_ms',
-        'trial_started_at', 'trial_submitted_at', 'elapsed_since_start_s', 'elapsed_since_formal_s'
+        'trial_started_at', 'trial_submitted_at', 'elapsed_since_start_s', 'elapsed_since_formal_s',
+        'first_action_ms', 'action_timeline', 'ai_response_text'
       ];
       const timeFields = r => ({
         trial_started_at: r.trial_started_at, trial_submitted_at: r.trial_submitted_at,
-        elapsed_since_start_s: r.elapsed_since_start_s, elapsed_since_formal_s: r.elapsed_since_formal_s
+        elapsed_since_start_s: r.elapsed_since_start_s, elapsed_since_formal_s: r.elapsed_since_formal_s,
+        first_action_ms: r.first_action_ms, action_timeline: r.action_timeline, ai_response_text: r.ai_response_text
       });
       const rows = [];
       sessions.forEach(s => {
