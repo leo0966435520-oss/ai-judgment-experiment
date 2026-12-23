@@ -109,6 +109,108 @@
 - 一直選「相信」可能是真的信任 AI，正是本研究要測的行為。**不要只因為連續作答就排除受試者**，否則採信率會有偏差。
 - 排除標準請在看結果之前先訂好，並比較排除前後的結果是否一致。
 
+### 試算表中文標題與英文欄位名對照
+
+試算表的標題列顯示中文；後台匯出的 CSV 仍用英文欄位名（方便 R／SPSS 使用）。標題由後端自動寫入，要改名稱請改 `backend/Code.gs` 的 `LABELS`，重新部署後執行一次 `updateHeaders`。
+
+| 試算表標題 | 英文欄位名 |
+|---|---|
+| 場次編號 | `session_id` |
+| 受試者代號 | `participant_id` |
+| 完成狀態 | `status` |
+| 施測模式 | `mode` |
+| 主實驗版本 | `version_main` |
+| 責任歸因版本 | `version_attr` |
+| 是否開過展示模式 | `demo_used` |
+| 是否開過展示模式 | `demo_used_session` |
+| 開始時間（UTC） | `started_at` |
+| 最後更新時間（UTC） | `updated_at` |
+| 完成時間（UTC） | `completed_at` |
+| 正式題完成數 | `formal_count` |
+| 錯誤資訊採信率 | `hallu_adoption_rate` |
+| 查證率 | `verify_rate` |
+| 完整備份1 | `json_1` |
+| 完整備份2 | `json_2` |
+| 完整備份3 | `json_3` |
+| 完整備份4 | `json_4` |
+| 完整備份5 | `json_5` |
+| 完整備份6 | `json_6` |
+| 年級 | `grade` |
+| AI使用頻率 | `ai_freq` |
+| AI信任平均分數 | `ai_trust_mean` |
+| AI信任第1題 | `trust_q1` |
+| AI信任第2題 | `trust_q2` |
+| AI信任第3題 | `trust_q3` |
+| AI信任第4題 | `trust_q4` |
+| AI信任第5題 | `trust_q5` |
+| 階段（練習／正式） | `phase` |
+| 題序 | `trial_index` |
+| 題號 | `item_id` |
+| 領域 | `domain` |
+| 語氣 | `tone` |
+| 格式 | `format` |
+| 實驗條件 | `condition` |
+| AI回答正誤 | `correctness` |
+| 是否查證 | `verified` |
+| 按下查證的時間（毫秒） | `verify_click_rt_ms` |
+| 受試者判斷 | `judgment` |
+| 是否採信 | `adopted` |
+| 是否答對 | `is_correct_judgment` |
+| 信心分數 | `confidence` |
+| 選擇判斷的時間（毫秒） | `judgment_rt_ms` |
+| 答題時間（毫秒） | `rt_ms` |
+| 答題時間是否在1至60秒 | `rt_valid_1_60s` |
+| 答題時間對數 | `log_rt` |
+| 答題時間_扣除查證等待（毫秒） | `rt_excl_verify_ms` |
+| 查證等待秒數 | `verify_wait_s` |
+| 離開頁面次數 | `tab_hidden_count` |
+| 該題開始時間（UTC） | `trial_started_at` |
+| 該題送出時間（UTC） | `trial_submitted_at` |
+| 距實驗開始秒數 | `elapsed_since_start_s` |
+| 距正式題開始秒數 | `elapsed_since_formal_s` |
+| 離開頁面時間（毫秒） | `tab_hidden_ms` |
+| 是否不到1秒作答 | `fast_under_1s` |
+| 連續相同判斷題數 | `same_judgment_streak` |
+| 連續相同信心題數 | `same_confidence_streak` |
+| 連續判斷與信心皆相同題數 | `same_response_streak` |
+| 測驗部分 | `module` |
+| 出現順序 | `order_index` |
+| 情境編號 | `scenario_id` |
+| 錯誤來源代碼 | `mistake_source` |
+| 錯誤來源 | `mistake_source_label` |
+| 責任分數 | `responsibility_score` |
+| 扣除代幣數 | `token_deduction` |
+| 可信度分數 | `credibility_score` |
+| 權威感分數 | `authority_score` |
+| 資料是否完整 | `data_complete` |
+| 責任歸因完成數 | `attribution_count` |
+| 風格評分完成數 | `manipulation_count` |
+| 總時間（秒） | `total_duration_s` |
+| 同意書時間（秒） | `consent_duration_s` |
+| 前測時間（秒） | `pretest_duration_s` |
+| 練習說明時間（秒） | `practice_intro_duration_s` |
+| 練習題時間（秒） | `practice_duration_s` |
+| 正式題說明時間（秒） | `formal_intro_duration_s` |
+| 正式題時間（秒） | `formal_duration_s` |
+| 責任歸因說明時間（秒） | `attr_intro_duration_s` |
+| 責任歸因時間（秒） | `attribution_duration_s` |
+| 風格評分說明時間（秒） | `manip_intro_duration_s` |
+| 風格評分時間（秒） | `manipulation_duration_s` |
+| 答題時間中位數（毫秒） | `rt_median_ms` |
+| 扣除查證等待_中位數（毫秒） | `rt_excl_verify_median_ms` |
+| 扣除查證等待_前半中位數（毫秒） | `rt_excl_verify_median_first_half_ms` |
+| 扣除查證等待_後半中位數（毫秒） | `rt_excl_verify_median_second_half_ms` |
+| 前半答對率 | `accuracy_first_half` |
+| 後半答對率 | `accuracy_second_half` |
+| 前半查證率 | `verify_rate_first_half` |
+| 後半查證率 | `verify_rate_second_half` |
+| 不到1秒作答題數 | `fast_under_1s_count` |
+| 最長連續相同判斷題數 | `max_same_judgment_streak` |
+| 最長連續相同信心題數 | `max_same_confidence_streak` |
+| 最長連續判斷與信心皆相同題數 | `max_same_response_streak` |
+| 離開頁面總次數 | `tab_hidden_total_count` |
+| 離開頁面總秒數 | `tab_hidden_total_s` |
+
 ## 隱私提醒
 
 - 系統只記錄代號（如 S01），不要在代號欄輸入姓名或學號。
