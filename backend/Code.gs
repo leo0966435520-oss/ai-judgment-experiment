@@ -8,6 +8,7 @@
  *   sessions     每位受試者一列（含完整 JSON，可重建所有資料）
  *   main_trials  主實驗逐題長格式資料（完成施測後寫入，可直接分析）
  *   aux_trials   責任歸因＋操弄檢核資料（完成施測後寫入）
+ *   session_summary  每位受試者一列：各階段時間、前後半段比較、偷懶作答指標（完成施測後寫入）
  *   config       題庫存檔
  */
 
@@ -24,14 +25,30 @@ var MAIN_HEADERS = [
   'phase', 'trial_index', 'item_id', 'domain', 'tone', 'format', 'condition', 'correctness',
   'verified', 'verify_click_rt_ms', 'judgment', 'adopted', 'is_correct_judgment',
   'confidence', 'judgment_rt_ms', 'rt_ms', 'rt_valid_1_60s', 'log_rt',
-  'rt_excl_verify_ms', 'verify_wait_s', 'tab_hidden_count'
+  'rt_excl_verify_ms', 'verify_wait_s', 'tab_hidden_count',
+  // 新欄位一律加在最後面，舊資料才不會錯位
+  'trial_started_at', 'trial_submitted_at', 'elapsed_since_start_s', 'elapsed_since_formal_s',
+  'tab_hidden_ms', 'fast_under_1s', 'same_judgment_streak', 'same_confidence_streak', 'same_response_streak'
 ];
 var AUX_HEADERS = [
   'session_id', 'participant_id', 'module', 'version_attr', 'order_index',
   'scenario_id', 'domain', 'mistake_source', 'mistake_source_label',
   'responsibility_score', 'token_deduction',
-  'tone', 'format', 'condition', 'credibility_score', 'authority_score', 'rt_ms'
+  'tone', 'format', 'condition', 'credibility_score', 'authority_score', 'rt_ms',
+  'trial_started_at', 'trial_submitted_at', 'elapsed_since_start_s', 'elapsed_since_formal_s'
 ];
+var SUMMARY_HEADERS = [
+  'session_id', 'participant_id', 'status', 'mode', 'version_main',
+  'version_attr', 'demo_used_session', 'started_at', 'completed_at', 'data_complete',
+  'formal_count', 'attribution_count', 'manipulation_count', 'total_duration_s', 'consent_duration_s',
+  'pretest_duration_s', 'practice_intro_duration_s', 'practice_duration_s', 'formal_intro_duration_s', 'formal_duration_s',
+  'attr_intro_duration_s', 'attribution_duration_s', 'manip_intro_duration_s', 'manipulation_duration_s', 'rt_median_ms',
+  'rt_excl_verify_median_ms', 'rt_excl_verify_median_first_half_ms', 'rt_excl_verify_median_second_half_ms', 'accuracy_first_half', 'accuracy_second_half',
+  'verify_rate_first_half', 'verify_rate_second_half', 'fast_under_1s_count', 'max_same_judgment_streak', 'max_same_confidence_streak',
+  'max_same_response_streak', 'tab_hidden_total_count', 'tab_hidden_total_s'
+];
+// 以純文字存放，避免代號 001 變成 1、時間被自動轉格式、correctness 的 true 變成布林值
+var TEXT_COLS = ['session_id', 'participant_id', 'started_at', 'completed_at', 'trial_started_at', 'trial_submitted_at', 'correctness'];
 
 function doGet() {
   return json_({ ok: true, service: 'ai-hallucination-experiment', time: new Date().toISOString() });
@@ -66,6 +83,7 @@ function doPost(e) {
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err) });
   } finally {
+    SpreadsheetApp.flush();   // 先確實寫入再放開鎖，避免兩人同時交卷互相覆蓋
     lock.releaseLock();
   }
 }
@@ -81,8 +99,11 @@ function requireAdmin_(req) {
   if (!req.adminKey || String(req.adminKey) !== key) throw new Error('研究人員密碼錯誤');
 }
 
+// 從試算表「擴充功能 → Apps Script」建立時會自動綁定；
+// 若是獨立的 Apps Script 專案，請在指令碼屬性加上 SPREADSHEET_ID（試算表網址 /d/ 後面那串）
 function ss_() {
-  return SpreadsheetApp.getActiveSpreadsheet();
+  var id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+  return id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
 }
 
 function sheet_(name, headers) {
@@ -95,6 +116,33 @@ function sheet_(name, headers) {
     }
   }
   return sh;
+}
+
+// 分析用分頁：程式新增欄位後，自動補齊既有分頁的標題列
+function flatSheet_(name, headers) {
+  var sh = sheet_(name, headers);
+  if (sh.getMaxColumns() < headers.length) sh.insertColumnsAfter(sh.getMaxColumns(), headers.length - sh.getMaxColumns());
+  var range = sh.getRange(1, 1, 1, headers.length);
+  if (range.getValues()[0].join('|') !== headers.join('|')) range.setValues([headers]).setFontWeight('bold');
+  return sh;
+}
+
+// 覆寫某場次在分析用分頁的所有列（重複上傳不會產生重複資料）
+function replaceRows_(name, headers, sessionId, objects) {
+  var sh = flatSheet_(name, headers);
+  deleteRowsBySession_(sh, sessionId);
+  if (!objects.length) return;
+  var rows = objects.map(function (o) {
+    return headers.map(function (k) { return o[k] === undefined || o[k] === null ? '' : o[k]; });
+  });
+  var formats = rows.map(function () {
+    return headers.map(function (k) { return TEXT_COLS.indexOf(k) >= 0 ? '@' : 'General'; });
+  });
+  var start = sh.getLastRow() + 1;
+  // 多留空白列：試算表不允許刪光所有資料列，剛好用滿時「清空」會失敗
+  var need = start + rows.length + 100;
+  if (sh.getMaxRows() < need) sh.insertRowsAfter(sh.getMaxRows(), need - sh.getMaxRows());
+  sh.getRange(start, 1, rows.length, headers.length).setNumberFormats(formats).setValues(rows);
 }
 
 function sessionSheet_() {
@@ -163,28 +211,18 @@ function writeFlatRows_(s) {
     trust_q1: tr.trust_q1 || '', trust_q2: tr.trust_q2 || '', trust_q3: tr.trust_q3 || '',
     trust_q4: tr.trust_q4 || '', trust_q5: tr.trust_q5 || ''
   };
-  var main = sheet_('main_trials', MAIN_HEADERS);
-  deleteRowsBySession_(main, s.sessionId);
-  var mainRows = (s.records.mainTrials || []).map(function (r) {
-    return MAIN_HEADERS.map(function (k) {
-      var v = (k in base) ? base[k] : r[k];
-      return v === undefined || v === null ? '' : v;
-    });
-  });
-  if (mainRows.length) main.getRange(main.getLastRow() + 1, 1, mainRows.length, MAIN_HEADERS.length).setValues(mainRows);
-
-  var aux = sheet_('aux_trials', AUX_HEADERS);
-  deleteRowsBySession_(aux, s.sessionId);
-  var auxRows = [];
-  (s.records.attribution || []).forEach(function (r) {
-    var o = Object.assign({}, r, { session_id: s.sessionId, module: 'attribution' });
-    auxRows.push(AUX_HEADERS.map(function (k) { return o[k] === undefined ? '' : o[k]; }));
-  });
-  (s.records.manipulation || []).forEach(function (r) {
-    var o = Object.assign({}, r, { session_id: s.sessionId, module: 'manipulation_check', version_attr: s.versionAttr });
-    auxRows.push(AUX_HEADERS.map(function (k) { return o[k] === undefined ? '' : o[k]; }));
-  });
-  if (auxRows.length) aux.getRange(aux.getLastRow() + 1, 1, auxRows.length, AUX_HEADERS.length).setValues(auxRows);
+  replaceRows_('main_trials', MAIN_HEADERS, s.sessionId, (s.records.mainTrials || []).map(function (r) {
+    return Object.assign({}, r, base);
+  }));
+  replaceRows_('aux_trials', AUX_HEADERS, s.sessionId, (s.records.attribution || []).map(function (r) {
+    return Object.assign({}, r, { session_id: s.sessionId, module: 'attribution' });
+  }).concat((s.records.manipulation || []).map(function (r) {
+    return Object.assign({}, r, { session_id: s.sessionId, module: 'manipulation_check', version_attr: s.versionAttr });
+  })));
+  // 舊版網頁上傳的資料沒有 summary，略過即可
+  if (s.summary) {
+    replaceRows_('session_summary', SUMMARY_HEADERS, s.sessionId, [Object.assign({}, s.summary, { session_id: s.sessionId })]);
+  }
 }
 
 function deleteSession_(sessionId) {
@@ -192,7 +230,7 @@ function deleteSession_(sessionId) {
   var sh = sessionSheet_();
   var r = findRow_(sh, sessionId);
   if (r > 0) sh.deleteRow(r);
-  ['main_trials', 'aux_trials'].forEach(function (n) {
+  ['main_trials', 'aux_trials', 'session_summary'].forEach(function (n) {
     var t = ss_().getSheetByName(n);
     if (t) deleteRowsBySession_(t, sessionId);
   });
@@ -215,7 +253,7 @@ function listSessions_() {
 }
 
 function clearSessions_() {
-  ['sessions', 'main_trials', 'aux_trials'].forEach(function (n) {
+  ['sessions', 'main_trials', 'aux_trials', 'session_summary'].forEach(function (n) {
     var t = ss_().getSheetByName(n);
     if (t && t.getLastRow() > 1) t.deleteRows(2, t.getLastRow() - 1);
   });
