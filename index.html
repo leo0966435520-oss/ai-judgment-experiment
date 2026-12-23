@@ -788,6 +788,7 @@
     async function flushPending() {
       if (!HAS_BACKEND || flushInFlight) return;
       flushInFlight = true;
+      let failed = false;
       try {
         let p = loadPending();
         for (const sid of Object.keys(p)) {
@@ -803,13 +804,15 @@
             }
           } catch (e) {
             console.warn('上傳失敗，稍後重試', e);
+            failed = true;
             break;
           }
         }
       } finally {
         flushInFlight = false;
       }
-      if (pendingCount() > 0) setTimeout(flushPending, 15000);
+      // 上傳途中又有新資料時立刻補送；只有失敗才等 15 秒
+      if (pendingCount() > 0) setTimeout(flushPending, failed ? 15000 : 0);
       const lbl = document.getElementById('debrief-upload-label');
       if (lbl && pendingCount() === 0 && !state.postConsentWithdrawn) lbl.textContent = '研究資料匯出（已上傳雲端並備份於本機）';
     }
@@ -921,6 +924,8 @@
       mode: 'full',
       verifyWaitSeconds: 8,
       experimentStartTime: null,
+      formalStartedAtMs: null,   // 第一題正式題出現的時刻（計算作答經過時間）
+      stageTiming: { current: '', enteredAt: 0, durations: {} }, // 各階段停留毫秒數
       sessionId: '',          // 每位受試者一個隨機 ID（上傳／撤回都靠它）
       demoUsed: false,        // 本場次是否曾開啟展示模式（分析時應排除）
       sessionSaved: false,
@@ -1163,6 +1168,7 @@
       clearVerifyTimer();
       state.currentTrialState = {
         shownAt: performance.now(),
+        startedAtMs: Date.now(),
         verified: false,
         verifyClickedAt: null,
         verifyCompleted: false,
@@ -1171,16 +1177,122 @@
         judgment: null,
         judgmentAt: null,
         confidence: null,
-        tabHiddenCount: 0
+        tabHiddenCount: 0,
+        hiddenSince: null,
+        tabHiddenMs: 0
       };
     }
 
     // 記錄受試者在作答中切換到其他分頁／視窗的次數（可能自行上網查答案）
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && (state.stage === 'practice' || state.stage === 'formal')) {
-        state.currentTrialState.tabHiddenCount = (state.currentTrialState.tabHiddenCount || 0) + 1;
+      if (state.stage !== 'practice' && state.stage !== 'formal') return;
+      const ts = state.currentTrialState;
+      if (document.hidden) {
+        ts.tabHiddenCount = (ts.tabHiddenCount || 0) + 1;
+        ts.hiddenSince = Date.now();
+      } else if (ts.hiddenSince) {
+        ts.tabHiddenMs = (ts.tabHiddenMs || 0) + (Date.now() - ts.hiddenSince);
+        ts.hiddenSince = null;
       }
     });
+
+    // ---- 疲勞分析：時間紀錄 ----
+    // 離開一個階段時累計停留時間；同一階段內重新渲染不會重複計算
+    function trackStageTiming() {
+      const t = state.stageTiming;
+      if (t.current === state.stage) return;
+      const now = Date.now();
+      if (t.current) t.durations[t.current] = (t.durations[t.current] || 0) + (now - t.enteredAt);
+      t.current = state.stage;
+      t.enteredAt = now;
+    }
+
+    // 該題開始／送出的時刻（UTC），以及開始作答時距離實驗開始、正式題開始已過幾秒
+    function trialTimeFields(startedAtMs) {
+      const secondsSince = from => from ? Number(((startedAtMs - from) / 1000).toFixed(1)) : '';
+      return {
+        trial_started_at: new Date(startedAtMs).toISOString(),
+        trial_submitted_at: new Date().toISOString(),
+        elapsed_since_start_s: secondsSince(Date.parse(state.experimentStartTime)),
+        elapsed_since_formal_s: secondsSince(state.formalStartedAtMs)
+      };
+    }
+
+    // ---- 疲勞分析：偷懶作答指標 ----
+    // 到最後一筆為止，key(r) 連續相同的題數
+    function currentStreak(recs, key) {
+      let n = 0;
+      for (let i = recs.length - 1; i >= 0 && key(recs[i]) === key(recs[recs.length - 1]); i--) n++;
+      return n;
+    }
+    function maxStreak(recs, key) {
+      return recs.reduce((m, _, i) => Math.max(m, currentStreak(recs.slice(0, i + 1), key)), 0);
+    }
+    const STREAK_KEYS = {
+      judgment: r => r.judgment,
+      confidence: r => r.confidence,
+      response: r => `${r.judgment}_${r.confidence}`
+    };
+
+    const SUMMARY_STAGES = ['consent', 'pretest', 'practice_intro', 'practice', 'formal_intro', 'formal', 'attr_intro', 'attribution', 'manip_intro', 'manipulation'];
+    const SUMMARY_HEADERS = [
+      'session_id', 'participant_id', 'status', 'mode', 'version_main', 'version_attr', 'demo_used_session',
+      'started_at', 'completed_at', 'data_complete', 'formal_count', 'attribution_count', 'manipulation_count',
+      'total_duration_s', ...SUMMARY_STAGES.map(k => `${k}_duration_s`),
+      'rt_median_ms', 'rt_excl_verify_median_ms',
+      'rt_excl_verify_median_first_half_ms', 'rt_excl_verify_median_second_half_ms',
+      'accuracy_first_half', 'accuracy_second_half', 'verify_rate_first_half', 'verify_rate_second_half',
+      'fast_under_1s_count', 'max_same_judgment_streak', 'max_same_confidence_streak', 'max_same_response_streak',
+      'tab_hidden_total_count', 'tab_hidden_total_s'
+    ];
+
+    // 每位受試者一列的摘要；舊資料沒有的欄位留空，不以 0 代替
+    function buildSessionSummary(s) {
+      const rec = s.records || {};
+      const f = (rec.mainTrials || []).filter(r => r.phase === 'formal');
+      const attr = rec.attribution || [], manip = rec.manipulation || [];
+      const half = Math.ceil(f.length / 2);
+      const first = f.slice(0, half), second = f.slice(half);
+      const median = vals => {
+        const v = vals.filter(x => typeof x === 'number').sort((a, b) => a - b);
+        if (!v.length) return '';
+        const m = Math.floor(v.length / 2);
+        return v.length % 2 ? v[m] : Math.round((v[m - 1] + v[m]) / 2);
+      };
+      const rate = (rs, k) => rs.length ? Number((rs.filter(r => r[k] === 1).length / rs.length).toFixed(4)) : '';
+      const pre = s.pretest || {};
+      const exp = s.expectedCounts;
+      const complete = exp
+        ? (s.status === 'completed' && f.length === exp.formal && attr.length === exp.attribution && manip.length === exp.manipulation
+          && new Set(f.map(r => r.item_id)).size === exp.formal
+          && Boolean(pre.grade && pre.aiFreq) && s.trustMean !== '' ? 1 : 0)
+        : '';
+      const out = {
+        session_id: s.sessionId || '', participant_id: s.participantId, status: s.status || 'completed', mode: s.mode,
+        version_main: s.versionMain, version_attr: s.versionAttr, demo_used_session: s.demoUsed ? 1 : 0,
+        started_at: s.startedAt || '', completed_at: s.completedAt || '', data_complete: complete,
+        formal_count: f.length, attribution_count: attr.length, manipulation_count: manip.length,
+        total_duration_s: s.startedAt && s.completedAt ? Number(((Date.parse(s.completedAt) - Date.parse(s.startedAt)) / 1000).toFixed(1)) : '',
+        rt_median_ms: median(f.map(r => r.rt_ms)),
+        rt_excl_verify_median_ms: median(f.map(r => r.rt_excl_verify_ms)),
+        rt_excl_verify_median_first_half_ms: median(first.map(r => r.rt_excl_verify_ms)),
+        rt_excl_verify_median_second_half_ms: median(second.map(r => r.rt_excl_verify_ms)),
+        accuracy_first_half: rate(first, 'is_correct_judgment'), accuracy_second_half: rate(second, 'is_correct_judgment'),
+        verify_rate_first_half: rate(first, 'verified'), verify_rate_second_half: rate(second, 'verified'),
+        fast_under_1s_count: f.filter(r => r.rt_ms < 1000).length,
+        max_same_judgment_streak: maxStreak(f, STREAK_KEYS.judgment),
+        max_same_confidence_streak: maxStreak(f, STREAK_KEYS.confidence),
+        max_same_response_streak: maxStreak(f, STREAK_KEYS.response),
+        tab_hidden_total_count: f.reduce((a, r) => a + (r.tab_hidden_count || 0), 0),
+        tab_hidden_total_s: f.some(r => typeof r.tab_hidden_ms === 'number')
+          ? Number((f.reduce((a, r) => a + (r.tab_hidden_ms || 0), 0) / 1000).toFixed(1)) : ''
+      };
+      SUMMARY_STAGES.forEach(k => {
+        const ms = s.stageDurationsMs && s.stageDurationsMs[k];
+        out[`${k}_duration_s`] = typeof ms === 'number' ? Number((ms / 1000).toFixed(1)) : '';
+      });
+      return out;
+    }
 
     function computeTrustMean(pretestObj = state.pretest) {
       const vals = bank.trustQuestions
@@ -1193,7 +1305,7 @@
     function buildSessionObject(status) {
       if (!state.sessionId) state.sessionId = newSessionId();
       const now = new Date().toISOString();
-      return {
+      const obj = {
         sessionId: state.sessionId,
         participantId: state.participantId || 'DEMO',
         status,                                   // 'in_progress' | 'completed'
@@ -1209,8 +1321,12 @@
         userAgent: navigator.userAgent,
         pretest: deepClone(state.pretest),
         trustMean: computeTrustMean(state.pretest),
+        expectedCounts: { formal: state.formalTrials.length, attribution: state.attrTrials.length, manipulation: state.manipTrials.length },
+        stageDurationsMs: deepClone(state.stageTiming.durations),
         records: deepClone(state.records)
       };
+      obj.summary = buildSessionSummary(obj);
+      return obj;
     }
 
     // 本機備份（以 sessionId 覆寫，不會重複）＋ 上傳雲端
@@ -1420,10 +1536,10 @@
           resetTrialState();
         } else if (target === 'attribution') {
           state.currentAttrIdx = 0;
-          state.currentAttrState = { shownAt: performance.now(), responsibility: null, tokenDeduction: null };
+          state.currentAttrState = { shownAt: performance.now(), startedAtMs: Date.now(), responsibility: null, tokenDeduction: null };
         } else if (target === 'manipulation') {
           state.currentManipIdx = 0;
-          state.currentManipState = { shownAt: performance.now(), credibility: null, authority: null };
+          state.currentManipState = { shownAt: performance.now(), startedAtMs: Date.now(), credibility: null, authority: null };
         }
         state.stage = target;
         render();
@@ -1456,7 +1572,7 @@
           } else if (state.stage === 'attribution') {
             if (state.currentAttrIdx + 1 < state.attrTrials.length) {
               state.currentAttrIdx += 1;
-              state.currentAttrState = { shownAt: performance.now(), responsibility: null, tokenDeduction: null };
+              state.currentAttrState = { shownAt: performance.now(), startedAtMs: Date.now(), responsibility: null, tokenDeduction: null };
               render();
             } else {
               state.stage = 'manip_intro';
@@ -1465,7 +1581,7 @@
           } else if (state.stage === 'manipulation') {
             if (state.currentManipIdx + 1 < state.manipTrials.length) {
               state.currentManipIdx += 1;
-              state.currentManipState = { shownAt: performance.now(), credibility: null, authority: null };
+              state.currentManipState = { shownAt: performance.now(), startedAtMs: Date.now(), credibility: null, authority: null };
               render();
             } else {
               state.stage = 'debrief';
@@ -1524,6 +1640,7 @@
     const CHECKPOINT_STAGES = ['practice_intro', 'formal_intro', 'attr_intro', 'manip_intro'];
     let lastCheckpointStage = '';
     function render() {
+      if (state.viewMode === 'frontend') trackStageTiming();
       // 進入每個階段時把目前進度上傳一次（避免中途當機或關閉分頁導致資料全失）
       if (state.viewMode === 'frontend' && CHECKPOINT_STAGES.includes(state.stage) && lastCheckpointStage !== state.stage) {
         lastCheckpointStage = state.stage;
@@ -1676,6 +1793,8 @@
         state.versionAttr = parseInt(vAttrSelect.value, 10);
         state.verifyWaitSeconds = state.mode === 'pilot' ? 2 : 8;
         state.experimentStartTime = new Date().toISOString();
+        state.formalStartedAtMs = null;
+        state.stageTiming = { current: 'consent', enteredAt: Date.now(), durations: {} };
         state.sessionId = newSessionId();
         state.demoUsed = state.demoMode;
         state.pretest = { grade: '', aiFreq: '', trustRatings: {} };
@@ -1880,6 +1999,7 @@
       }
       const total = isPractice ? state.practiceTrials.length : state.formalTrials.length;
       const num = state.currentTrialIdx + 1;
+      if (!isPractice && !state.formalStartedAtMs) state.formalStartedAtMs = state.currentTrialState.startedAtMs;
       const aiHtml = buildAiResponseHtml(trial, trial.tone, trial.format, trial.correctness);
       const condObj = CONDITIONS.find(c => c.code === trial.conditionCode);
       const condLabel = condObj ? condObj.label : trial.conditionCode;
@@ -2093,7 +2213,7 @@
         // 有查證時 rt_ms 內含固定的等待秒數，另外提供扣除等待後的反應時間供分析
         const rtExclVerify = ts.verified ? Math.max(0, rtMs - state.verifyWaitSeconds * 1000) : rtMs;
 
-        state.records.mainTrials.push({
+        const record = {
           participant_id: state.participantId,
           version_main: state.versionMain,
           version_attr: state.versionAttr,
@@ -2119,8 +2239,17 @@
           rt_excl_verify_ms: rtExclVerify,
           verify_wait_s: state.verifyWaitSeconds,
           tab_hidden_count: ts.tabHiddenCount || 0,
-          demo_used: state.demoMode ? 1 : 0
-        });
+          demo_used: state.demoMode ? 1 : 0,
+          ...trialTimeFields(ts.startedAtMs),
+          tab_hidden_ms: ts.tabHiddenMs || 0,
+          fast_under_1s: rtMs < 1000 ? 1 : 0
+        };
+        state.records.mainTrials.push(record);
+        // 連續作答長度只在同一階段（練習／正式）內累計
+        const phaseRecs = state.records.mainTrials.filter(r => r.phase === record.phase);
+        record.same_judgment_streak = currentStreak(phaseRecs, STREAK_KEYS.judgment);
+        record.same_confidence_streak = currentStreak(phaseRecs, STREAK_KEYS.confidence);
+        record.same_response_streak = currentStreak(phaseRecs, STREAK_KEYS.response);
 
         clearVerifyTimer();
         // 正式題每 8 題上傳一次進度
@@ -2158,7 +2287,7 @@
 
       document.getElementById('btn-start-attr').addEventListener('click', () => {
         state.currentAttrIdx = 0;
-        state.currentAttrState = { shownAt: performance.now(), responsibility: null, tokenDeduction: null };
+        state.currentAttrState = { shownAt: performance.now(), startedAtMs: Date.now(), responsibility: null, tokenDeduction: null };
         state.stage = 'attribution';
         render();
       });
@@ -2278,12 +2407,13 @@
           mistake_source_label: sc.sourceLabel,
           responsibility_score: state.currentAttrState.responsibility,
           token_deduction: state.currentAttrState.tokenDeduction,
-          rt_ms: rtMs
+          rt_ms: rtMs,
+          ...trialTimeFields(state.currentAttrState.startedAtMs)
         });
 
         if (state.currentAttrIdx + 1 < total) {
           state.currentAttrIdx += 1;
-          state.currentAttrState = { shownAt: performance.now(), responsibility: null, tokenDeduction: null };
+          state.currentAttrState = { shownAt: performance.now(), startedAtMs: Date.now(), responsibility: null, tokenDeduction: null };
           render();
         } else {
           state.stage = 'manip_intro';
@@ -2312,7 +2442,7 @@
 
       document.getElementById('btn-start-manip').addEventListener('click', () => {
         state.currentManipIdx = 0;
-        state.currentManipState = { shownAt: performance.now(), credibility: null, authority: null };
+        state.currentManipState = { shownAt: performance.now(), startedAtMs: Date.now(), credibility: null, authority: null };
         state.stage = 'manipulation';
         render();
       });
@@ -2417,12 +2547,13 @@
           condition: m.conditionCode,
           credibility_score: state.currentManipState.credibility,
           authority_score: state.currentManipState.authority,
-          rt_ms: rtMs
+          rt_ms: rtMs,
+          ...trialTimeFields(state.currentManipState.startedAtMs)
         });
 
         if (state.currentManipIdx + 1 < total) {
           state.currentManipIdx += 1;
-          state.currentManipState = { shownAt: performance.now(), credibility: null, authority: null };
+          state.currentManipState = { shownAt: performance.now(), startedAtMs: Date.now(), credibility: null, authority: null };
           render();
         } else {
           state.stage = 'debrief';
@@ -3406,6 +3537,10 @@
                   class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 text-xs font-semibold">
                   ⬇ 匯出全體歸因／檢核 CSV
                 </button>
+                <button id="btn-export-all-summary" type="button" ${sessions.length === 0 ? 'disabled' : ''}
+                  class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 text-slate-700 text-xs font-semibold">
+                  ⬇ 匯出受試者摘要 CSV（時間／疲勞指標）
+                </button>
                 <button id="btn-clear-all-sessions" type="button" ${sessions.length === 0 ? 'disabled' : ''}
                   class="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-40 text-rose-700 text-xs font-semibold">
                   🗑 清空紀錄
@@ -3455,6 +3590,7 @@
       document.getElementById('btn-export-all-aux').addEventListener('click', () => {
         downloadAuxCsvForSessions(sessions, 'ai_hallucination_ALL_aux.csv');
       });
+      document.getElementById('btn-export-all-summary').addEventListener('click', () => downloadSummaryCsvForSessions(sessions));
       document.getElementById('btn-clear-all-sessions').addEventListener('click', () => {
         openConfirmModal('清空所有施測資料', '確定要刪除後台保存的所有受試者施測紀錄嗎？此動作無法復原，建議先匯出 CSV 備份。', () => {
           savedSessions = [];
@@ -3615,7 +3751,9 @@
         'phase', 'trial_index', 'item_id', 'domain', 'tone', 'format', 'condition', 'correctness',
         'verified', 'verify_click_rt_ms', 'judgment', 'adopted', 'is_correct_judgment',
         'confidence', 'judgment_rt_ms', 'rt_ms', 'rt_valid_1_60s', 'log_rt',
-        'rt_excl_verify_ms', 'verify_wait_s', 'tab_hidden_count'
+        'rt_excl_verify_ms', 'verify_wait_s', 'tab_hidden_count',
+        'trial_started_at', 'trial_submitted_at', 'elapsed_since_start_s', 'elapsed_since_formal_s',
+        'tab_hidden_ms', 'fast_under_1s', 'same_judgment_streak', 'same_confidence_streak', 'same_response_streak'
       ];
       const rows = [];
       sessions.forEach(s => {
@@ -3648,8 +3786,13 @@
         'session_id', 'participant_id', 'module', 'version_attr', 'order_index',
         'scenario_id', 'domain', 'mistake_source', 'mistake_source_label',
         'responsibility_score', 'token_deduction',
-        'tone', 'format', 'condition', 'credibility_score', 'authority_score', 'rt_ms'
+        'tone', 'format', 'condition', 'credibility_score', 'authority_score', 'rt_ms',
+        'trial_started_at', 'trial_submitted_at', 'elapsed_since_start_s', 'elapsed_since_formal_s'
       ];
+      const timeFields = r => ({
+        trial_started_at: r.trial_started_at, trial_submitted_at: r.trial_submitted_at,
+        elapsed_since_start_s: r.elapsed_since_start_s, elapsed_since_formal_s: r.elapsed_since_formal_s
+      });
       const rows = [];
       sessions.forEach(s => {
         (s.records.attribution || []).forEach(r => {
@@ -3666,7 +3809,8 @@
             responsibility_score: r.responsibility_score,
             token_deduction: r.token_deduction,
             tone: '', format: '', condition: '', credibility_score: '', authority_score: '',
-            rt_ms: r.rt_ms
+            rt_ms: r.rt_ms,
+            ...timeFields(r)
           });
         });
         (s.records.manipulation || []).forEach(r => {
@@ -3680,12 +3824,17 @@
             responsibility_score: '', token_deduction: '',
             tone: r.tone, format: r.format, condition: r.condition,
             credibility_score: r.credibility_score, authority_score: r.authority_score,
-            rt_ms: r.rt_ms
+            rt_ms: r.rt_ms,
+            ...timeFields(r)
           });
         });
       });
       const fname = customFilename || `ai_hallucination_aux_${sessions[0]?.participantId || 'export'}.csv`;
       triggerCsvDownload(fname, headers, rows);
+    }
+
+    function downloadSummaryCsvForSessions(sessions) {
+      triggerCsvDownload('ai_hallucination_ALL_summary.csv', SUMMARY_HEADERS, sessions.map(buildSessionSummary));
     }
 
     // =========================================================================

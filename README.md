@@ -9,7 +9,7 @@
 ```
 受試者電腦 ──(網頁)── GitHub Pages：index.html
      │
-     └─(上傳作答資料)──▶ Google Apps Script ──▶ Google 試算表（sessions / main_trials / aux_trials）
+     └─(上傳作答資料)──▶ Google Apps Script ──▶ Google 試算表（sessions / main_trials / aux_trials / session_summary）
 ```
 
 ---
@@ -34,6 +34,7 @@
 5. 右上角 **部署 → 新增部署作業** → 類型選 **網頁應用程式**：
    - 執行身分：**我**
    - 誰可以存取：**所有人**
+   - （後端若不是從試算表的「擴充功能」建立，而是獨立的 Apps Script 專案，要再加一個指令碼屬性 `SPREADSHEET_ID`，值是試算表網址中 `/d/` 後面那串編號）
    - 按部署，第一次會要求授權（選你的 Google 帳號 → 進階 → 前往專案 → 允許）。
 6. 複製 **網頁應用程式網址**（`https://script.google.com/macros/s/.../exec`）。
 7. 回到 GitHub repo，點 `config.js` → 鉛筆圖示編輯，把網址貼到 `API_URL: ''` 的引號中間，Commit。
@@ -52,6 +53,7 @@
 - 也可以直接打開 Google 試算表：
   - `main_trials`：主實驗逐題長格式資料（可直接匯入 R / SPSS / Excel）
   - `aux_trials`：責任歸因與操弄檢核
+  - `session_summary`：每位受試者一列的摘要（各階段花費時間、前後半比較、疲勞／敷衍作答指標）
   - `sessions`：每位受試者一列，最後幾欄是完整 JSON 備份
 
 ### 施測前檢查清單
@@ -77,6 +79,35 @@
 | `verify_wait_s` | 該題的查證等待秒數 |
 | `tab_hidden_count` | 該題作答時切換到其他分頁／視窗的次數（可能自行上網查答案，分析時可考慮排除） |
 | `demo_used_session` | 該場次是否開過展示模式（應排除於正式分析） |
+
+### 作答時間與疲勞指標
+
+每一題（練習、正式、責任歸因、操弄檢核）都有以下欄位：
+
+| 欄位 | 意義 |
+|---|---|
+| `rt_ms` | 該題作答時間（毫秒），從題目出現到送出 |
+| `trial_started_at`／`trial_submitted_at` | 題目出現／送出的時刻（UTC，臺灣時間要加 8 小時） |
+| `elapsed_since_start_s` | 題目出現時，距離實驗開始幾秒 |
+| `elapsed_since_formal_s` | 題目出現時，距離正式題開始幾秒（練習題空白） |
+
+只有主實驗（`main_trials`）有的欄位：
+
+| 欄位 | 意義 |
+|---|---|
+| `tab_hidden_ms` | 該題期間離開頁面的總毫秒數（這段時間也算在 `rt_ms` 裡） |
+| `fast_under_1s` | 扣除查證等待後，作答時間不到 1 秒為 1 |
+| `same_judgment_streak` | 到這題為止，連續選同一個判斷的題數 |
+| `same_confidence_streak` | 到這題為止，連續選同一個信心分數的題數 |
+| `same_response_streak` | 到這題為止，判斷和信心都相同的連續題數 |
+
+`session_summary` 另有各階段秒數（`*_duration_s`）、前 16 題與後 16 題的作答時間中位數／正確率／查證率、三種連續作答的最大值（`max_same_*_streak`），以及 `data_complete`（1 代表題數齊全）。
+
+分析時請注意：
+
+- 疲勞效果可用 `trial_index` 或 `elapsed_since_formal_s` 當共變項檢驗。題目順序是隨機的，疲勞不會固定落在某個條件上。
+- 一直選「相信」可能是真的信任 AI，正是本研究要測的行為。**不要只因為連續作答就排除受試者**，否則採信率會有偏差。
+- 排除標準請在看結果之前先訂好，並比較排除前後的結果是否一致。
 
 ## 隱私提醒
 
